@@ -123,7 +123,7 @@ final class CityDAO {
                     throw new IllegalStateException(message);
                 }
 
-                final City city = createCity(id, cityParts[0], cityParts[1]);
+                final City city = createCity(id, cityParts[0], cityZone(id, cityParts[1]));
                 // Skip cities whose timezone cannot be resolved.
                 if (city != null) {
                     cities.put(id, city);
@@ -134,6 +134,26 @@ final class CityDAO {
         }
 
         return Collections.unmodifiableMap(cities);
+    }
+
+    // Some legacy strings use a foreign city with a similar UTC offset. Resolve by stable ID
+    // for all translations so regional labels and DST rules describe the selected location.
+    private static String cityZone(String id, String fallback) {
+        switch (id) {
+            case "C26": return "Africa/Bamako";             // Timbuktu
+            case "C217": return "America/Edmonton";         // Calgary
+            case "C224": return "America/Toronto";          // Ottawa
+            case "C231": return "America/El_Salvador";
+            case "C244": return "America/Phoenix";          // Tucson
+            case "C255": return "Asia/Qatar";               // Doha
+            case "C261": return "Asia/Aden";                // Sanaa
+            case "C266": return "Asia/Ho_Chi_Minh";         // Hanoi
+            case "C294": return "Europe/Helsinki";          // Oulu
+            case "C299": return "America/Guayaquil";        // Quito
+            case "C331": return "Pacific/Pohnpei";          // Palikir
+            case "C334": return "Pacific/Port_Moresby";
+            default: return fallback;
+        }
     }
 
     /**

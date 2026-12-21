@@ -16,14 +16,15 @@
 
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     style="@style/MaterialCardViewStyle"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="horizontal"
     android:background="@drawable/alarm_background"
-    android:paddingTop="24.0dip"
-    android:paddingBottom="24.0dip"
+    android:paddingTop="14dp"
+    android:paddingBottom="14dp"
     android:paddingStart="16.0dip"
     android:paddingEnd="16.0dip">
 
@@ -32,30 +33,60 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical">
 
+        <include layout="@layout/zone_icon" />
+
         <include
             layout="@layout/world_clock_city_container"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1" />
 
-        <com.android.deskclock.widget.AutoSizingTextClock
-            android:id="@+id/digital_clock"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:paddingStart="24dp"
-            android:layout_gravity="end"
-            android:singleLine="true"
-            android:textAppearance="@style/world_clock_time"
-            tools:text="01:23"/>
+            android:gravity="end"
+            android:orientation="vertical">
 
-        <com.android.deskclock.AnalogClock
-            android:id="@+id/analog_clock"
-            android:layout_width="@dimen/world_clock_analog_size"
-            android:layout_height="@dimen/world_clock_analog_size"
-            android:paddingStart="24dp"
-            android:layout_gravity="end"
-            android:layout_marginBottom="@dimen/bottom_text_spacing_analog_small"
-            android:visibility="gone"/>
+            <com.android.deskclock.widget.AutoSizingTextClock
+                android:id="@+id/digital_clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="8dp"
+                android:singleLine="true"
+                android:textAppearance="@style/world_clock_time"
+                tools:text="01:23"/>
+
+            <com.android.deskclock.AnalogClock
+                android:id="@+id/analog_clock"
+                android:layout_width="@dimen/world_clock_analog_size"
+                android:layout_height="@dimen/world_clock_analog_size"
+                android:paddingStart="8dp"
+                android:layout_gravity="end"
+                android:layout_marginBottom="@dimen/bottom_text_spacing_analog_small"
+                android:visibility="gone"/>
+
+            <TextView
+                android:id="@+id/hours_ahead"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingTop="1dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textSize="13sp"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                tools:text="1 hour ahead"/>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/remove_city"
+                style="?attr/materialIconButtonStyle"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="end"
+                android:contentDescription="@string/delete"
+                android:visibility="gone"
+                app:icon="@drawable/ic_delete"
+                app:iconTint="?attr/colorOnSurfaceVariant" />
+        </LinearLayout>
 
     </LinearLayout>
 </LinearLayout>

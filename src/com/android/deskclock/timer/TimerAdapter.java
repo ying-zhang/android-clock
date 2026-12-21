@@ -16,8 +16,6 @@
 
 package com.android.deskclock.timer;
 
-import android.content.Context;
-import android.util.ArrayMap;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -25,83 +23,79 @@ import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.android.deskclock.R;
 import com.android.deskclock.data.DataModel;
 import com.android.deskclock.data.Timer;
-import com.android.deskclock.data.TimerListener;
-import com.android.deskclock.R;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 
-/**
- * This adapter produces a {@link TimerViewHolder} for each timer.
- */
-class TimerAdapter extends RecyclerView.Adapter implements TimerListener {
+final class TimerAdapter extends RecyclerView.Adapter<TimerViewHolder> {
+    private static final Comparator<Timer> ORDER =
+            Timer.EXPIRY_COMPARATOR.thenComparingInt(Timer::getId);
 
-    /** Maps each timer id to the corresponding {@link TimerViewHolder} that draws it. */
-    private final Map<Integer, TimerViewHolder> mHolders = new ArrayMap<>();
-    private final TimerClickHandler mTimerClickHandler;
-    private final TimerBindHandler mTimerBindHandler;
+    private final TimerClickHandler mClickHandler;
+    // Keep UI ordering independent of the model's creation order.
+    private final List<Timer> mTimers = new ArrayList<>(DataModel.getDataModel().getTimers());
 
-    public TimerAdapter(TimerClickHandler timerClickHandler, TimerBindHandler timerBindHandler) {
-        mTimerClickHandler = timerClickHandler;
-        mTimerBindHandler = timerBindHandler;
+    TimerAdapter(TimerClickHandler clickHandler) {
+        mClickHandler = clickHandler;
+        mTimers.sort(ORDER);
+        setHasStableIds(true);
     }
 
     @Override
     public int getItemCount() {
-        return getTimers().size();
+        return mTimers.size();
+    }
+
+    @Override
+    public long getItemId(int position) {
+        return mTimers.get(position).getId();
+    }
+
+    int positionOf(int timerId) {
+        for (int i = 0; i < mTimers.size(); i++) {
+            if (getItemId(i) == timerId) return i;
+        }
+        return RecyclerView.NO_POSITION;
+    }
+
+    void upsert(Timer timer) {
+        // Timer equality is by ID. Only the changed row can move.
+        int oldIndex = mTimers.indexOf(timer);
+        if (oldIndex >= 0) mTimers.remove(oldIndex);
+        int index = ~Collections.binarySearch(mTimers, timer, ORDER);
+        mTimers.add(index, timer);
+        if (oldIndex < 0) notifyItemInserted(index);
+        else if (index != oldIndex) notifyItemMoved(oldIndex, index);
+    }
+
+    void remove(Timer timer) {
+        int index = mTimers.indexOf(timer);
+        if (index < 0) return;
+        mTimers.remove(index);
+        notifyItemRemoved(index);
     }
 
     @NonNull
     @Override
-    public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        Context context = parent.getContext();
-        LayoutInflater inflater = LayoutInflater.from(context);
-        final View view = inflater.inflate(R.layout.timer_item, parent, false);
-        return new TimerViewHolder(view, mTimerClickHandler);
+    public TimerViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        View view = LayoutInflater.from(parent.getContext())
+                .inflate(R.layout.timer_list_item, parent, false);
+        return new TimerViewHolder(view, mClickHandler);
     }
 
     @Override
-    public void onBindViewHolder(@NonNull RecyclerView.ViewHolder itemViewHolder, int position) {
-        TimerViewHolder holder = (TimerViewHolder) itemViewHolder;
-        mHolders.put(getTimer(position).getId(), holder);
-        holder.onBind(getTimer(position).getId());
-        mTimerBindHandler.onBindTimer();
+    public void onBindViewHolder(@NonNull TimerViewHolder holder, int position) {
+        holder.onBind((int) getItemId(position));
+        holder.updateTime();
     }
 
     @Override
-    public void timerAdded(Timer timer) {
-        notifyDataSetChanged();
-    }
-
-    @Override
-    public void timerRemoved(Timer timer) {
-        mHolders.remove(timer.getId());
-        notifyDataSetChanged();
-    }
-
-    @Override
-    public void timerUpdated(Timer before, Timer after) {
-        notifyDataSetChanged();
-    }
-
-    /**
-     * @return {@code true} if at least one timer is in a state requiring continuous updates
-     */
-    boolean updateTime() {
-        boolean continuousUpdates = false;
-        for (TimerViewHolder holder : mHolders.values()) {
-            continuousUpdates |= holder.updateTime();
-        }
-        return continuousUpdates;
-    }
-
-    Timer getTimer(int index) {
-        return getTimers().get(index);
-    }
-
-    private List<Timer> getTimers() {
-        return DataModel.getDataModel().getTimers();
+    public void onViewAttachedToWindow(@NonNull TimerViewHolder holder) {
+        holder.updateTime();
     }
 }

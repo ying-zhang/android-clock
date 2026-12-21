@@ -108,9 +108,9 @@
     <dimen name="fab_margin">16dp</dimen>
 
     <!-- Floating action button container height -->
-    <dimen name="fab_height">88dp</dimen>
+    <dimen name="fab_height">72dp</dimen>
 
-    <dimen name="fab_container_height">120dp</dimen>
+    <dimen name="fab_container_height">104dp</dimen>
     <dimen name="fab_container_width">0dp</dimen>
     <dimen name="tab_content_bottom_padding">@dimen/fab_container_height</dimen>
 

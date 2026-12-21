@@ -67,6 +67,27 @@
 
     <!-- Label shown when user is setting up non-repeating alarm for tomorrow [CHAR LIMIT=15] -->
     <string name="alarm_tomorrow">Tomorrow</string>
+    <string name="edit_alarm">Alarm settings</string>
+    <string name="done">Done</string>
+    <string name="close_dialog">Close</string>
+    <string name="add_alarm_title">Add alarm</string>
+    <string name="save_alarm">Save alarm</string>
+    <string name="alarm_cancel">Cancel</string>
+    <string name="alarm_add">Add</string>
+    <string name="repeat">Repeat</string>
+    <string name="repeat_once">Once</string>
+    <string name="weekdays_only">Custom</string>
+    <string name="custom_days">Custom</string>
+    <string name="hour">Hour</string>
+    <string name="minute">Minute</string>
+    <string name="alarm_time_label">Alarm time</string>
+    <string name="alarm_enabled">Enabled</string>
+    <string name="alarm_next_ring_today">Rings today</string>
+    <string name="alarm_next_ring_tomorrow">Rings tomorrow</string>
+    <string name="alarm_next_ring_date">Next rings %1$s</string>
+    <string name="alarm_next_ring_after">%1$s\nIn %2$d days %3$d hours %4$d minutes</string>
+    <string name="alarm_daytime">Daytime alarm</string>
+    <string name="alarm_nighttime">Nighttime alarm</string>
 
     <!-- Label shown when user is setting up non-repeating alarm for later today [CHAR LIMIT=15] -->
     <string name="alarm_today">Today</string>

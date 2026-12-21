@@ -89,7 +89,8 @@
                 app:layout_constraintTop_toBottomOf="@+id/fab"
                 app:layout_constraintVertical_bias="0.35"
                 app:backgroundTint="?attr/colorSecondary"
-                app:tint="?attr/colorOnSecondary"/>
+                app:tint="?attr/colorOnSecondary"
+                app:fabCustomSize="48dp"/>
 
             <com.google.android.material.floatingactionbutton.FloatingActionButton
                 android:id="@+id/fab"
@@ -119,7 +120,8 @@
                 app:layout_constraintTop_toTopOf="parent"
                 app:layout_constraintVertical_bias="0.65"
                 app:backgroundTint="?attr/colorSecondary"
-                app:tint="?attr/colorOnSecondary"/>
+                app:tint="?attr/colorOnSecondary"
+                app:fabCustomSize="48dp"/>
 
         </androidx.constraintlayout.widget.ConstraintLayout>
 

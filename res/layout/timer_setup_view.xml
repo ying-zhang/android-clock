@@ -1,81 +1,113 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Copyright (C) 2016 The Android Open Source Project
-
-  Licensed under the Apache License, Version 2.0 (the "License");
-  you may not use this file except in compliance with the License.
-  You may obtain a copy of the License at
-
-      http://www.apache.org/licenses/LICENSE-2.0
-
-  Unless required by applicable law or agreed to in writing, software
-  distributed under the License is distributed on an "AS IS" BASIS,
-  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-  See the License for the specific language governing permissions and
-  limitations under the License.
-  -->
-
-<androidx.constraintlayout.widget.ConstraintLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
+<!-- Copyright (C) 2016 The Android Open Source Project
+     Licensed under the Apache License, Version 2.0 -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:gravity="center_horizontal"
-    android:orientation="vertical"
-    android:paddingBottom="@dimen/fab_container_height">
+    android:layout_height="wrap_content">
 
-    <androidx.constraintlayout.widget.Guideline
-        android:id="@+id/fold_vertical_start_edge"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.5" />
-
-    <androidx.constraintlayout.widget.Guideline
-        android:id="@+id/fold_vertical_end_edge"
-        android:layout_width="0.0dip"
-        android:layout_height="0.0dip"
-        android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.5" />
-
-    <androidx.constraintlayout.widget.Guideline
-        android:id="@+id/timer_setup_time_top"
-        android:layout_width="0.0dip"
-        android:layout_height="0.0dip"
-        android:orientation="horizontal"
-        app:layout_constraintGuide_percent="@fraction/timer_setup_time_top_percent" />
-
-    <androidx.constraintlayout.widget.Guideline
-        android:id="@+id/timer_setup_time_bottom"
-        android:layout_width="0.0dip"
-        android:layout_height="0.0dip"
-        android:orientation="horizontal"
-        app:layout_constraintGuide_percent="@fraction/timer_setup_time_bottom_percent" />
-
-    <com.android.deskclock.widget.AutoSizingTextView
-        android:id="@+id/timer_setup_time"
-        style="@style/TimerSetupTime"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:ellipsize="none"
+        android:layout_height="wrap_content"
         android:gravity="center"
-        android:fontFamily="sans-serif"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="@dimen/timer_setup_digit_font_size"
-        tools:text="12h34m56s"
-        tools:ignore="MissingConstraints" />
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp"
+        android:paddingVertical="6dp">
 
-    <include
-        android:id="@+id/timer_setup_digits"
-        style="@style/TimerSetupDigits"
-        layout="@layout/timer_setup_digits"
-        android:layout_width="0.0dip"
-        android:layout_height="0.0dip"
-        app:layout_constraintDimensionRatio="3:4"
-        app:layout_constraintHeight_max="420.0dip"
-        app:layout_constraintWidth_max="315.0dip"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:layout_marginBottom="16dp"/>
-</androidx.constraintlayout.widget.ConstraintLayout>
+        <com.android.deskclock.widget.AutoSizingTextView
+            android:id="@+id/timer_setup_time"
+            style="@style/world_clock_time"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:singleLine="true"
+            android:textDirection="ltr" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:baselineAligned="false"
+            android:layoutDirection="ltr"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:labelFor="@id/timer_setup_hours"
+                    android:text="@string/hours_label"
+                    android:textColor="?attr/colorPrimary" />
+
+                <NumberPicker
+                    android:id="@+id/timer_setup_hours"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:descendantFocusability="blocksDescendants" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:labelFor="@id/timer_setup_minutes"
+                    android:text="@string/minutes_label"
+                    android:textColor="?attr/colorPrimary" />
+
+                <NumberPicker
+                    android:id="@+id/timer_setup_minutes"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:descendantFocusability="blocksDescendants" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:labelFor="@id/timer_setup_seconds"
+                    android:text="@string/seconds_label"
+                    android:textColor="?attr/colorPrimary" />
+
+                <NumberPicker
+                    android:id="@+id/timer_setup_seconds"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:descendantFocusability="blocksDescendants" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/recent_durations"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="16dp"
+                android:paddingBottom="4dp"
+                android:text="@string/recent_timers"
+                android:textColor="?attr/colorPrimary" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

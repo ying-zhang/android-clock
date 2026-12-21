@@ -61,10 +61,12 @@ public final class ExpandedAlarmViewHolder extends AlarmItemViewHolder {
     private final ConstraintLayout repeatDays;
     private final CompoundButton[] dayButtons;
     private final CheckBox vibrate;
+    private final CheckBox chinaWorkdays;
     private final TextView ringtone;
     private final TextView delete;
 
     private final boolean mHasVibrator;
+    private Runnable mDialogDismissAction;
 
     private ExpandedAlarmViewHolder(View itemView, boolean hasVibrator) {
         super(itemView);
@@ -73,6 +75,12 @@ public final class ExpandedAlarmViewHolder extends AlarmItemViewHolder {
 
         delete = itemView.findViewById(R.id.delete);
         vibrate = itemView.findViewById(R.id.vibrate_onoff);
+        chinaWorkdays = itemView.findViewById(R.id.china_workdays);
+        chinaWorkdays.setOnClickListener(v -> {
+            boolean checked = ((CheckBox) v).isChecked();
+            getAlarmTimeClickHandler().setChinaWorkdaysEnabled(getItemHolder().item, checked);
+            updateWeekdayEditorEnabled(!checked);
+        });
         ringtone = itemView.findViewById(R.id.choose_ringtone);
         editLabel = itemView.findViewById(R.id.edit_label);
         repeatDays = itemView.findViewById(R.id.repeat_days);
@@ -101,15 +109,11 @@ public final class ExpandedAlarmViewHolder extends AlarmItemViewHolder {
             dayButton.setContentDescription(UiDataModel.getUiDataModel().getLongWeekday(weekday));
         }
 
-        // Collapse handler
+        // Close the editor dialog, or collapse when used as an adapter row.
         itemView.setOnClickListener(v -> {
-            Events.sendAlarmEvent(R.string.action_collapse_implied, R.string.label_deskclock);
-            getItemHolder().collapse();
+            if (mDialogDismissAction == null) closeOrCollapse();
         });
-        arrow.setOnClickListener(v -> {
-            Events.sendAlarmEvent(R.string.action_collapse, R.string.label_deskclock);
-            getItemHolder().collapse();
-        });
+        arrow.setOnClickListener(v -> closeOrCollapse());
         // Edit time handler
         clock.setOnClickListener(v ->
                 getAlarmTimeClickHandler().onClockClicked(getItemHolder().item));
@@ -126,6 +130,7 @@ public final class ExpandedAlarmViewHolder extends AlarmItemViewHolder {
         // Delete alarm handler
         delete.setOnClickListener(v -> {
             getAlarmTimeClickHandler().onDeleteClicked(getItemHolder());
+            if (mDialogDismissAction != null) mDialogDismissAction.run();
             v.announceForAccessibility(context.getString(R.string.alarm_deleted));
         });
         // Day buttons handler
@@ -141,6 +146,23 @@ public final class ExpandedAlarmViewHolder extends AlarmItemViewHolder {
         itemView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
+    public void setDialogDismissAction(Runnable action) {
+        mDialogDismissAction = action;
+        if (action != null) {
+            arrow.setIconResource(R.drawable.ic_close);
+            arrow.setContentDescription(itemView.getContext().getString(R.string.close_dialog));
+        }
+    }
+
+    private void closeOrCollapse() {
+        if (mDialogDismissAction != null) {
+            mDialogDismissAction.run();
+            return;
+        }
+        Events.sendAlarmEvent(R.string.action_collapse_implied, R.string.label_deskclock);
+        getItemHolder().collapse();
+    }
+
     @Override
     protected void onBindItemView(final AlarmItemHolder itemHolder) {
         super.onBindItemView(itemHolder);
@@ -150,6 +172,8 @@ public final class ExpandedAlarmViewHolder extends AlarmItemViewHolder {
         final Context context = itemView.getContext();
         bindEditLabel(context, alarm);
         bindDaysOfWeekButtons(alarm, context);
+        chinaWorkdays.setChecked(alarm.daysOfWeek.isChinaWorkdays());
+        updateWeekdayEditorEnabled(!alarm.daysOfWeek.isChinaWorkdays());
         bindVibrator(alarm);
         bindRingtone(context, alarm);
         bindPreemptiveDismissButton(context, alarm, alarmInstance);
@@ -197,6 +221,14 @@ public final class ExpandedAlarmViewHolder extends AlarmItemViewHolder {
                 dayButton.setTextColor(Color.WHITE);
             }
         }
+    }
+
+    private void updateWeekdayEditorEnabled(boolean enabled) {
+        for (CompoundButton dayButton : dayButtons) {
+            dayButton.setEnabled(enabled);
+            dayButton.setAlpha(enabled ? 1f : 0.45f);
+        }
+        repeatDays.setAlpha(enabled ? 1f : 0.55f);
     }
 
     private void bindEditLabel(Context context, Alarm alarm) {

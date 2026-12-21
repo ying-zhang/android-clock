@@ -32,6 +32,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.VisibleForTesting;
 
 import com.android.deskclock.R;
+import org.lineageos.china.ChinaHolidayData;
 
 import java.text.DateFormatSymbols;
 import java.util.Arrays;
@@ -70,6 +71,15 @@ public final class Weekdays {
     /** All valid bits set. */
     private static final int ALL_DAYS = 0x7F;
 
+    // An explicit mode, stored separately from the seven weekday bits.
+    private static final int CHINA_WORKDAYS_BIT = 0x80;
+    private static final int CHINA_HOLIDAYS_BIT = 0x100;
+    public static final Weekdays CHINA_WORKDAYS = new Weekdays(CHINA_WORKDAYS_BIT);
+    public static final Weekdays CHINA_HOLIDAYS = new Weekdays(CHINA_HOLIDAYS_BIT);
+
+    public boolean isChinaWorkdays() { return mBits == CHINA_WORKDAYS_BIT; }
+    public boolean isChinaHolidays() { return mBits == CHINA_HOLIDAYS_BIT; }
+
     /** An instance with no weekdays in the weekly repeat cycle. */
     public static final Weekdays NONE = Weekdays.fromBits(0);
 
@@ -92,7 +102,8 @@ public final class Weekdays {
 
     private Weekdays(int bits) {
         // Mask off the unused bits.
-        mBits = ALL_DAYS & bits;
+        mBits = bits == CHINA_WORKDAYS_BIT || bits == CHINA_HOLIDAYS_BIT
+                ? bits : ALL_DAYS & bits;
     }
 
     /**
@@ -146,7 +157,9 @@ public final class Weekdays {
         if (bit == null) {
             return this;
         }
-        return new Weekdays(on ? (mBits | bit) : (mBits & ~bit));
+        // Explicit weekday selection leaves the China workday mode.
+        final int weekdays = mBits & ALL_DAYS;
+        return new Weekdays(on ? (weekdays | bit) : (weekdays & ~bit));
     }
 
     /**
@@ -189,6 +202,8 @@ public final class Weekdays {
      *      which is always between 1 and 7 inclusive; {@code -1} if no weekdays are enabled
      */
     public int getDistanceToPreviousDay(Calendar time) {
+        if (isChinaWorkdays()) return ChinaHolidayData.distance(time, true, true);
+        if (isChinaHolidays()) return ChinaHolidayData.distance(time, true, false);
         int calendarDay = time.get(DAY_OF_WEEK);
         for (int count = 1; count <= 7; count++) {
             calendarDay--;
@@ -212,6 +227,8 @@ public final class Weekdays {
      *      is always between 0 and 6 inclusive; {@code -1} if no weekdays are enabled
      */
     public int getDistanceToNextDay(Calendar time) {
+        if (isChinaWorkdays()) return ChinaHolidayData.distance(time, false, true);
+        if (isChinaHolidays()) return ChinaHolidayData.distance(time, false, false);
         int calendarDay = time.get(DAY_OF_WEEK);
         for (int count = 0; count < 7; count++) {
             if (isBitOn(calendarDay)) {
@@ -244,6 +261,8 @@ public final class Weekdays {
     @NonNull
     @Override
     public String toString() {
+        if (isChinaWorkdays()) return "[workdays]";
+        if (isChinaHolidays()) return "[holidays]";
         final StringBuilder builder = new StringBuilder(19);
         builder.append("[");
         if (isBitOn(MONDAY)) {
@@ -308,6 +327,8 @@ public final class Weekdays {
      * @return the enabled weekdays in the given {@code order}
      */
     private String toString(Context context, Order order, boolean forceLongNames) {
+        if (isChinaWorkdays()) return context.getString(R.string.china_workdays);
+        if (isChinaHolidays()) return context.getString(R.string.china_holidays);
         if (!isRepeating()) {
             return "";
         }

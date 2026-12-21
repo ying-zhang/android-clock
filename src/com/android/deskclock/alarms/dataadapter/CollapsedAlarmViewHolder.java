@@ -17,177 +17,81 @@
 package com.android.deskclock.alarms.dataadapter;
 
 import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.AnimatorSet;
-import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.TextView;
 
-import androidx.recyclerview.widget.RecyclerView.ViewHolder;
+import androidx.recyclerview.widget.RecyclerView;
 
-import com.android.deskclock.AnimatorUtils;
 import com.android.deskclock.ItemAdapter;
 import com.android.deskclock.R;
-import com.android.deskclock.events.Events;
 import com.android.deskclock.provider.Alarm;
 import com.android.deskclock.provider.AlarmInstance;
 
-/**
- * A ViewHolder containing views for an alarm item in collapsed stated.
- */
+import java.util.Calendar;
+
+/** A compact alarm card; detailed settings are edited in a dialog. */
 public final class CollapsedAlarmViewHolder extends AlarmItemViewHolder {
 
     public static final int VIEW_TYPE = R.layout.alarm_time_collapsed;
 
-    private final TextView alarmLabel;
+    private final ImageView dayNight;
+    private final TextView delete;
+    private final TextView label;
 
     private CollapsedAlarmViewHolder(View itemView) {
         super(itemView);
+        dayNight = itemView.findViewById(R.id.alarm_day_night);
+        delete = itemView.findViewById(R.id.delete_alarm);
+        label = itemView.findViewById(R.id.alarm_card_label);
 
-        alarmLabel = itemView.findViewById(R.id.label);
-
-        // Expand handler
-        itemView.setOnClickListener(v -> {
-            Events.sendAlarmEvent(R.string.action_expand_implied, R.string.label_deskclock);
-            getItemHolder().expand();
+        itemView.setOnClickListener(v ->
+                getItemHolder().getAlarmTimeClickHandler().onEditAlarmClicked(getItemHolder()));
+        delete.setOnClickListener(v -> {
+            getItemHolder().getAlarmTimeClickHandler().onDeleteClicked(getItemHolder());
+            v.announceForAccessibility(v.getContext().getString(R.string.alarm_deleted));
         });
-        alarmLabel.setOnClickListener(v -> {
-            Events.sendAlarmEvent(R.string.action_expand_implied, R.string.label_deskclock);
-            getItemHolder().expand();
-        });
-        arrow.setOnClickListener(v -> {
-            Events.sendAlarmEvent(R.string.action_expand, R.string.label_deskclock);
-            getItemHolder().expand();
-        });
-        // Edit time handler
-        clock.setOnClickListener(v -> {
-            getItemHolder().getAlarmTimeClickHandler().onClockClicked(getItemHolder().item);
-            Events.sendAlarmEvent(R.string.action_expand_implied, R.string.label_deskclock);
-            getItemHolder().expand();
-        });
-
-        itemView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
     @Override
     protected void onBindItemView(AlarmItemHolder itemHolder) {
         super.onBindItemView(itemHolder);
         final Alarm alarm = itemHolder.item;
-        final AlarmInstance alarmInstance = itemHolder.getAlarmInstance();
         final Context context = itemView.getContext();
+        final String alarmLabel = alarm.label == null ? "" : alarm.label.trim();
+        label.setText(alarmLabel);
+        label.setVisibility(alarmLabel.isEmpty() ? View.GONE : View.VISIBLE);
         bindRepeatText(context, alarm);
-        bindReadOnlyLabel(context, alarm);
-        bindPreemptiveDismissButton(context, alarm, alarmInstance);
-        bindAnnotations(alarm);
-        bindAnnotations(alarm);
+        bindPreemptiveDismissButton(context, alarm, itemHolder.getAlarmInstance());
+
+        final boolean daytime = alarm.hour >= 6 && alarm.hour < 18;
+        dayNight.setImageResource(daytime ? R.drawable.zone_day : R.drawable.zone_night);
+        dayNight.setContentDescription(context.getString(daytime
+                ? R.string.alarm_daytime : R.string.alarm_nighttime));
+        bindSoonBackground(alarm);
+    }
+
+    private void bindSoonBackground(Alarm alarm) {
+        if (!alarm.enabled) {
+            itemView.setBackgroundResource(R.drawable.alarm_background);
+            return;
+        }
+        final Calendar nextAlarm = alarm.getNextAlarmTime(Calendar.getInstance());
+        final long remaining = nextAlarm.getTimeInMillis() - System.currentTimeMillis();
+        final int background = remaining > 0 && remaining <= 60 * 1000L
+                ? R.drawable.alarm_background_urgent
+                : remaining > 0 && remaining <= 60 * 60 * 1000L
+                        ? R.drawable.alarm_background_soon : R.drawable.alarm_background;
+        itemView.setBackgroundResource(background);
     }
 
     @Override
-    protected void onRecycleItemView() {
-        daysOfWeek.setVisibility(View.VISIBLE);
-        ellipsizeLayout.setVisibility(View.VISIBLE);
-        arrow.setVisibility(View.VISIBLE);
-        clock.setVisibility(View.VISIBLE);
-        onOff.setVisibility(View.VISIBLE);
-    }
-
-    private void bindReadOnlyLabel(Context context, Alarm alarm) {
-        if (alarm.label != null && alarm.label.length() != 0) {
-            alarmLabel.setText(alarm.label);
-            alarmLabel.setVisibility(View.VISIBLE);
-            alarmLabel.setContentDescription(context.getString(R.string.label_description)
-                    + " " + alarm.label);
-        } else {
-            alarmLabel.setVisibility(View.GONE);
-        }
-    }
-
-    private void bindAnnotations(Alarm alarm) {
-        annotationsAlpha = alarm.enabled ? CLOCK_ENABLED_ALPHA : CLOCK_DISABLED_ALPHA;
-        setChangingViewsAlpha(annotationsAlpha);
-    }
-
-    @Override
-    public Animator onAnimateChange(final ViewHolder oldHolder, ViewHolder newHolder,
-                                    long duration) {
-        if (!(oldHolder instanceof AlarmItemViewHolder)
-                || !(newHolder instanceof AlarmItemViewHolder)) {
-            return null;
-        }
-
-        final boolean isCollapsing = this == newHolder;
-        setChangingViewsAlpha(isCollapsing ? 0f : annotationsAlpha);
-
-        final Animator changeAnimatorSet = isCollapsing
-                ? createCollapsingAnimator((AlarmItemViewHolder) oldHolder, duration)
-                : createExpandingAnimator((AlarmItemViewHolder) newHolder, duration);
-        changeAnimatorSet.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animator) {
-                arrow.setTranslationY(0f);
-                setChangingViewsAlpha(annotationsAlpha);
-                arrow.jumpDrawablesToCurrentState();
-            }
-        });
-        return changeAnimatorSet;
-    }
-
-    private Animator createExpandingAnimator(AlarmItemViewHolder newHolder, long duration) {
-        final AnimatorSet alphaAnimatorSet = new AnimatorSet();
-        alphaAnimatorSet.playTogether(
-                ObjectAnimator.ofFloat(alarmLabel, View.ALPHA, 0f),
-                ObjectAnimator.ofFloat(preemptiveDismissButton, View.ALPHA, 0f));
-        alphaAnimatorSet.setDuration((long) (duration * ANIM_SHORT_DURATION_MULTIPLIER));
-
-        final Animator boundsAnimator = getBoundsAnimator(itemView, newHolder.itemView, duration);
-        final Animator switchAnimator = getBoundsAnimator(onOff, newHolder.onOff, duration);
-        final Animator clockAnimator = getBoundsAnimator(clock, newHolder.clock, duration);
-        final Animator ellipseAnimator = getBoundsAnimator(ellipsizeLayout,
-                newHolder.ellipsizeLayout, duration);
-
-        final AnimatorSet animatorSet = new AnimatorSet();
-        animatorSet.playTogether(alphaAnimatorSet, boundsAnimator, switchAnimator, clockAnimator,
-                ellipseAnimator);
-        animatorSet.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                super.onAnimationEnd(animation);
-                clock.setVisibility(View.INVISIBLE);
-                onOff.setVisibility(View.INVISIBLE);
-                arrow.setVisibility(View.INVISIBLE);
-                ellipsizeLayout.setVisibility(View.INVISIBLE);
-            }
-        });
-        return animatorSet;
-    }
-
-    private Animator createCollapsingAnimator(AlarmItemViewHolder oldHolder, long duration) {
-        final AnimatorSet alphaAnimatorSet = new AnimatorSet();
-        alphaAnimatorSet.playTogether(
-                ObjectAnimator.ofFloat(alarmLabel, View.ALPHA, annotationsAlpha),
-                ObjectAnimator.ofFloat(daysOfWeek, View.ALPHA, annotationsAlpha),
-                ObjectAnimator.ofFloat(preemptiveDismissButton, View.ALPHA, annotationsAlpha));
-        final long standardDelay = (long) (duration * ANIM_STANDARD_DELAY_MULTIPLIER);
-        alphaAnimatorSet.setDuration(standardDelay);
-        alphaAnimatorSet.setStartDelay(duration - standardDelay);
-
-        final View newView = itemView;
-        final Animator boundsAnimator = AnimatorUtils.getBoundsAnimator(newView, oldHolder.itemView,
-                        newView).setDuration(duration);
-        boundsAnimator.setInterpolator(AnimatorUtils.INTERPOLATOR_FAST_OUT_SLOW_IN);
-
-        final AnimatorSet animatorSet = new AnimatorSet();
-        animatorSet.playTogether(alphaAnimatorSet, boundsAnimator);
-        return animatorSet;
-    }
-
-    private void setChangingViewsAlpha(float alpha) {
-        alarmLabel.setAlpha(alpha);
-        daysOfWeek.setAlpha(alpha);
-        preemptiveDismissButton.setAlpha(alpha);
+    public Animator onAnimateChange(RecyclerView.ViewHolder oldHolder,
+                                    RecyclerView.ViewHolder newHolder, long duration) {
+        return null;
     }
 
     public static class Factory implements ItemAdapter.ItemViewHolder.Factory {
@@ -200,7 +104,7 @@ public final class CollapsedAlarmViewHolder extends AlarmItemViewHolder {
         @Override
         public ItemAdapter.ItemViewHolder<?> createViewHolder(ViewGroup parent, int viewType) {
             return new CollapsedAlarmViewHolder(mLayoutInflater.inflate(
-                    viewType, parent, false /* attachToRoot */));
+                    viewType, parent, false));
         }
     }
 }

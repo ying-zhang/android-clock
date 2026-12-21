@@ -1,0 +1,7 @@
+{
+  "upstream": "https://github.com/LineageOS/android_packages_apps_DeskClock",
+  "branch": "lineage-24.0",
+  "baseCommit": "f2a918d77ff90be2c18c4dfed8c09ab1b12781fb",
+  "applicationId": "cn.ying.deskclock",
+  "versionName": "24.0-cn.6"
+}

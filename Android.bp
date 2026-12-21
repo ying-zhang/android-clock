@@ -7,6 +7,8 @@ android_app {
     name: "DeskClock",
     resource_dirs: ["res"],
     sdk_version: "current",
+    aaptflags: ["--custom-package", "com.android.deskclock",
+                "--rename-manifest-package", "cn.ying.deskclock"],
     overrides: ["AlarmClock"],
     optimize: {
         optimize: true,

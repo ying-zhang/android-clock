@@ -17,10 +17,12 @@
 package com.android.deskclock.alarms;
 
 import android.app.Dialog;
-import android.app.TimePickerDialog;
 import android.content.Context;
 import android.os.Bundle;
-import android.text.format.DateFormat;
+import android.view.Gravity;
+import android.widget.LinearLayout;
+import android.widget.NumberPicker;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.fragment.app.DialogFragment;
@@ -52,10 +54,65 @@ public class TimePickerDialogFragment extends DialogFragment {
         final int hour = args.getInt(ARG_HOUR, now.get(Calendar.HOUR_OF_DAY));
         final int minute = args.getInt(ARG_MINUTE, now.get(Calendar.MINUTE));
 
-        final Context context = getActivity();
-        return new TimePickerDialog(context, (view, hourOfDay, minute1) ->
-                listener.onTimeSet(hourOfDay, minute1),
-                hour, minute, DateFormat.is24HourFormat(context));
+        final Context context = requireContext();
+
+        // The platform clock face is difficult to use on a narrow phone screen.  Two
+        // NumberPickers keep the same familiar wheel interaction as the timer and make
+        // the selected value obvious at a glance.
+        final LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.HORIZONTAL);
+        content.setGravity(Gravity.CENTER);
+        int padding = (int) (context.getResources().getDisplayMetrics().density * 12);
+        content.setPadding(padding, 0, padding, 0);
+
+        final NumberPicker hourPicker = createPicker(context, 0, 23, hour);
+        final NumberPicker minutePicker = createPicker(context, 0, 59, minute);
+        content.addView(withLabel(context, hourPicker, "时"));
+        content.addView(withSeparator(context, ":"));
+        content.addView(withLabel(context, minutePicker, "分"));
+
+        return new androidx.appcompat.app.AlertDialog.Builder(context)
+                .setTitle(com.android.deskclock.R.string.menu_alarm)
+                .setView(content)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok,
+                        (dialog, which) -> listener.onTimeSet(
+                                hourPicker.getValue(), minutePicker.getValue()))
+                .create();
+    }
+
+    private static NumberPicker createPicker(Context context, int min, int max, int value) {
+        NumberPicker picker = new NumberPicker(context);
+        picker.setMinValue(min);
+        picker.setMaxValue(max);
+        picker.setValue(Math.max(min, Math.min(max, value)));
+        picker.setWrapSelectorWheel(true);
+        picker.setFormatter(number -> String.format(java.util.Locale.getDefault(), "%02d", number));
+        picker.setContentDescription("" + min + "-" + max);
+        return picker;
+    }
+
+    private static LinearLayout withLabel(Context context, NumberPicker picker, String label) {
+        LinearLayout column = new LinearLayout(context);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.CENTER);
+        column.addView(picker, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        TextView text = new TextView(context);
+        text.setText(label);
+        text.setGravity(Gravity.CENTER);
+        column.addView(text, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return column;
+    }
+
+    private static TextView withSeparator(Context context, String separator) {
+        TextView text = new TextView(context);
+        text.setText(separator);
+        text.setTextSize(24);
+        text.setGravity(Gravity.CENTER);
+        text.setPadding(4, 0, 4, 20);
+        return text;
     }
 
     public static void show(Fragment fragment) {

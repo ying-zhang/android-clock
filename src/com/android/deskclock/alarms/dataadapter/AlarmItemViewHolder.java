@@ -21,8 +21,8 @@ import android.content.Context;
 import android.graphics.Typeface;
 import android.view.View;
 import android.widget.CompoundButton;
-import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.ImageView;
 
 import com.android.deskclock.AlarmUtils;
 import com.android.deskclock.AnimatorUtils;
@@ -125,6 +125,7 @@ public abstract class AlarmItemViewHolder extends ItemAdapter.ItemViewHolder<Ala
     }
 
     protected void bindRepeatText(Context context, Alarm alarm) {
+        if (daysOfWeek == null) return;
         if (alarm.daysOfWeek.isRepeating()) {
             final Weekdays.Order weekdayOrder = DataModel.getDataModel().getWeekdayOrder();
             final String daysOfWeekText = alarm.daysOfWeek.toString(context, weekdayOrder);

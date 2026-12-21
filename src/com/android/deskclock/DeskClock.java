@@ -36,6 +36,7 @@ import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -119,6 +120,9 @@ public class DeskClock extends BaseActivity
 
     /** {@code true} when a settings change necessitates recreating this activity. */
     private boolean mRecreateActivity;
+    private float mTabSwipeStartX;
+    private float mTabSwipeStartY;
+    private boolean mTabSwipeStartedInContent;
 
     private static final String PERMISSION_POWER_OFF_ALARM =
             "org.codeaurora.permission.POWER_OFF_ALARM";
@@ -189,7 +193,7 @@ public class DeskClock extends BaseActivity
         hideFabAnimation.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                getSelectedDeskClockFragment().onUpdateFab(mFab);
+                refreshFab(getSelectedDeskClockFragment());
             }
         });
 
@@ -237,6 +241,49 @@ public class DeskClock extends BaseActivity
         UiDataModel.getUiDataModel().addTabListener(mTabChangeWatcher);
 
         mTitleView = findViewById(R.id.title_view);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        boolean switchTab = false;
+        boolean towardNextTab = false;
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            final int[] location = new int[2];
+            mSnackbarAnchor.getLocationOnScreen(location);
+            mTabSwipeStartX = event.getRawX();
+            mTabSwipeStartY = event.getRawY();
+            mTabSwipeStartedInContent = mTabSwipeStartX >= location[0]
+                    && mTabSwipeStartX <= location[0] + mSnackbarAnchor.getWidth()
+                    && mTabSwipeStartY >= location[1]
+                    && mTabSwipeStartY <= location[1] + mSnackbarAnchor.getHeight();
+        } else if (event.getActionMasked() == MotionEvent.ACTION_UP
+                && mTabSwipeStartedInContent) {
+            final float dx = event.getRawX() - mTabSwipeStartX;
+            final float dy = event.getRawY() - mTabSwipeStartY;
+            final float threshold = getResources().getDisplayMetrics().density * 72;
+            if (Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy) * 1.35f) {
+                switchTab = true;
+                towardNextTab = dx < 0;
+            }
+            mTabSwipeStartedInContent = false;
+        } else if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+            mTabSwipeStartedInContent = false;
+        }
+        final boolean handled = super.dispatchTouchEvent(event);
+        if (switchTab) {
+            changeTabBySwipe(towardNextTab);
+        }
+        return handled;
+    }
+
+    private void changeTabBySwipe(boolean towardNextTab) {
+        final UiDataModel.Tab[] tabs = UiDataModel.Tab.values();
+        final UiDataModel.Tab current = UiDataModel.getUiDataModel().getSelectedTab();
+        final int currentIndex = current.ordinal();
+        final int nextIndex = currentIndex + (towardNextTab ? 1 : -1);
+        if (nextIndex >= 0 && nextIndex < tabs.length) {
+            mBottomNavigation.setSelectedItemId(tabs[nextIndex].getPageResId());
+        }
     }
 
     private final NavigationBarView.OnItemSelectedListener mNavigationListener
@@ -375,6 +422,13 @@ public class DeskClock extends BaseActivity
                 || super.onKeyDown(keyCode, event);
     }
 
+    private void refreshFab(DeskClockFragment fragment) {
+        // The same button is shared by all tabs.
+        mFab.setEnabled(true);
+        mFab.setAlpha(1f);
+        fragment.onUpdateFab(mFab);
+    }
+
     @Override
     public void updateFab(@UpdateFabFlag int updateType) {
         final DeskClockFragment f = getSelectedDeskClockFragment();
@@ -382,7 +436,7 @@ public class DeskClock extends BaseActivity
         if (fabAnimationType == FAB_SHRINK_AND_EXPAND) {
             mUpdateFabOnlyAnimation.start();
         } else if (fabAnimationType == FAB_IMMEDIATE) {
-            f.onUpdateFab(mFab);
+            refreshFab(f);
         } else if (fabAnimationType == FAB_MORPH) {
             f.onMorphFab(mFab);
         }

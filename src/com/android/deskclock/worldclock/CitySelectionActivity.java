@@ -23,7 +23,6 @@ import android.os.Bundle;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.util.ArraySet;
-import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -31,9 +30,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.CheckBox;
-import android.widget.CompoundButton;
 import android.widget.ListView;
-import android.widget.SectionIndexer;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -43,7 +40,6 @@ import androidx.appcompat.widget.SearchView;
 import com.android.deskclock.BaseActivity;
 import com.android.deskclock.DropShadowController;
 import com.android.deskclock.R;
-import com.android.deskclock.Utils;
 import com.android.deskclock.actionbarmenu.MenuItemController;
 import com.android.deskclock.actionbarmenu.NavUpMenuItemController;
 import com.android.deskclock.actionbarmenu.OptionsMenuManager;
@@ -54,13 +50,13 @@ import com.android.deskclock.data.DataModel;
 
 import java.util.ArrayList;
 import java.util.Calendar;
-import java.util.Collection;
-import java.util.Collections;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
-import java.util.TimeZone;
 
 /**
  * This activity allows the user to alter the cities selected for display.
@@ -120,11 +116,11 @@ public final class CitySelectionActivity extends BaseActivity {
                             @Override
                             public boolean onQueryTextChange(String query) {
                                 mCitiesAdapter.filter(query);
-                                updateFastScrolling();
+                                mCitiesList.setSelection(0);
                                 return true;
                             }
                         }, savedInstanceState);
-        mCitiesAdapter = new CityAdapter(this, mSearchMenuItemController);
+        mCitiesAdapter = new CityAdapter(this, mSearchMenuItemController, savedInstanceState);
         mOptionsMenuManager.addMenuItemController(new NavUpMenuItemController(this))
                 .addMenuItemController(mSearchMenuItemController)
                 .addMenuItemController(new SortOrderMenuItemController())
@@ -132,13 +128,15 @@ public final class CitySelectionActivity extends BaseActivity {
         mCitiesList = findViewById(R.id.cities_list);
         mCitiesList.setAdapter(mCitiesAdapter);
 
-        updateFastScrolling();
+        mCitiesList.setOnItemClickListener((parent, view, position, id) ->
+                mCitiesAdapter.click(mCitiesList, view, position));
     }
 
     @Override
     public void onSaveInstanceState(@NonNull Bundle bundle) {
         super.onSaveInstanceState(bundle);
         mSearchMenuItemController.saveInstance(bundle);
+        mCitiesAdapter.saveState(bundle);
     }
 
     @Override
@@ -159,7 +157,7 @@ public final class CitySelectionActivity extends BaseActivity {
         mDropShadowController.stop();
 
         // Save the selected cities.
-        DataModel.getDataModel().setSelectedCities(mCitiesAdapter.getSelectedCities());
+        DataModel.getDataModel().setSelectedCities(mCitiesAdapter.selected);
     }
 
     @Override
@@ -180,438 +178,162 @@ public final class CitySelectionActivity extends BaseActivity {
                 || super.onOptionsItemSelected(item);
     }
 
-    /**
-     * Fast scrolling is only enabled while no filtering is happening.
-     */
-    private void updateFastScrolling() {
-        final boolean enabled = !mCitiesAdapter.isFiltering();
-        mCitiesList.setFastScrollAlwaysVisible(enabled);
-        mCitiesList.setFastScrollEnabled(enabled);
-    }
+    private static final class CityAdapter extends BaseAdapter {
+        private static final int SELECTED = 0, HEADER = 1, CITY = 2;
+        private final Context context;
+        private final SearchMenuItemController search;
+        private final Calendar clock = Calendar.getInstance();
+        private final Set<City> selected = new ArraySet<>();
+        private final Set<Continent> expanded = EnumSet.allOf(Continent.class);
+        private final Map<Continent, Integer> hidden = new EnumMap<>(Continent.class);
+        private final List<Object> rows = new ArrayList<>();
+        private String pattern;
 
-    /**
-     * This adapter presents data in 2 possible modes. If selected cities exist the format is:
-     * <p/>
-     * <pre>
-     * Selected Cities
-     *   City 1 (alphabetically first)
-     *   City 2 (alphabetically second)
-     *   ...
-     * A City A1 (alphabetically first starting with A)
-     *   City A2 (alphabetically second starting with A)
-     *   ...
-     * B City B1 (alphabetically first starting with B)
-     *   City B2 (alphabetically second starting with B)
-     *   ...
-     * </pre>
-     * <p/>
-     * If selected cities do not exist, that section is removed and all that remains is:
-     * <p/>
-     * <pre>
-     * A City A1 (alphabetically first starting with A)
-     *   City A2 (alphabetically second starting with A)
-     *   ...
-     * B City B1 (alphabetically first starting with B)
-     *   City B2 (alphabetically second starting with B)
-     *   ...
-     * </pre>
-     */
-    private static final class CityAdapter extends BaseAdapter implements View.OnClickListener,
-            CompoundButton.OnCheckedChangeListener, SectionIndexer {
-
-        /**
-         * The type of the single optional "Selected Cities" header entry.
-         */
-        private static final int VIEW_TYPE_SELECTED_CITIES_HEADER = 0;
-
-        /**
-         * The type of each city entry.
-         */
-        private static final int VIEW_TYPE_CITY = 1;
-
-        private final Context mContext;
-
-        private final LayoutInflater mInflater;
-
-        /**
-         * The 12-hour time pattern for the current locale.
-         */
-        private final String mPattern12;
-
-        /**
-         * The 24-hour time pattern for the current locale.
-         */
-        private final String mPattern24;
-
-        /**
-         * {@code true} time should honor {@link #mPattern24}; {@link #mPattern12} otherwise.
-         */
-        private boolean mIs24HoursMode;
-
-        /**
-         * A calendar used to format time in a particular timezone.
-         */
-        private final Calendar mCalendar;
-
-        /**
-         * The list of cities which may be filtered by a search term.
-         */
-        private List<City> mFilteredCities = Collections.emptyList();
-
-        /**
-         * A mutable set of cities currently selected by the user.
-         */
-        private final Set<City> mUserSelectedCities = new ArraySet<>();
-
-        /**
-         * The number of user selections at the top of the adapter to avoid indexing.
-         */
-        private int mOriginalUserSelectionCount;
-
-        /**
-         * The precomputed section headers.
-         */
-        private String[] mSectionHeaders;
-
-        /**
-         * The corresponding location of each precomputed section header.
-         */
-        private Integer[] mSectionHeaderPositions;
-
-        /**
-         * Menu item controller for search. Search query is maintained here.
-         */
-        private final SearchMenuItemController mSearchMenuItemController;
-
-        public CityAdapter(Context context, SearchMenuItemController searchMenuItemController) {
-            mContext = context;
-            mSearchMenuItemController = searchMenuItemController;
-            mInflater = LayoutInflater.from(context);
-
-            mCalendar = Calendar.getInstance();
-            mCalendar.setTimeInMillis(System.currentTimeMillis());
-
-            final Locale locale = Locale.getDefault();
-            mPattern24 = DateFormat.getBestDateTimePattern(locale, "Hm");
-
-            String pattern12 = DateFormat.getBestDateTimePattern(locale, "hma");
-            if (TextUtils.getLayoutDirectionFromLocale(locale) == View.LAYOUT_DIRECTION_RTL) {
-                // There's an RTL layout bug that causes jank when fast-scrolling through
-                // the list in 12-hour mode in an RTL locale. We can work around this by
-                // ensuring the strings are the same length by using "hh" instead of "h".
-                pattern12 = pattern12.replaceAll("h", "hh");
-            }
-            mPattern12 = pattern12;
-        }
-
-        @Override
-        public int getCount() {
-            final int headerCount = hasHeader() ? 1 : 0;
-            return headerCount + mFilteredCities.size();
-        }
-
-        @Override
-        public City getItem(int position) {
-            if (hasHeader()) {
-                final int itemViewType = getItemViewType(position);
-                switch (itemViewType) {
-                    case VIEW_TYPE_SELECTED_CITIES_HEADER:
-                        return null;
-                    case VIEW_TYPE_CITY:
-                        return mFilteredCities.get(position - 1);
+        CityAdapter(Context context, SearchMenuItemController search, Bundle state) {
+            this.context = context;
+            this.search = search;
+            if (state != null) {
+                expanded.clear();
+                for (Continent group : Continent.values()) {
+                    if (state.getBoolean(group.name())) expanded.add(group);
                 }
-                throw new IllegalStateException("unexpected item view type: " + itemViewType);
             }
+        }
 
-            return mFilteredCities.get(position);
+        void saveState(Bundle out) {
+            for (Continent group : expanded) out.putBoolean(group.name(), true);
+        }
+
+        void refresh() {
+            pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(),
+                    DateFormat.is24HourFormat(context) ? "Hm" : "hma");
+            selected.clear();
+            selected.addAll(DataModel.getDataModel().getSelectedCities());
+            filter(search.getQueryText());
+        }
+
+        void filter(String text) {
+            search.setQueryText(text);
+            String query = City.removeSpecialCharacters(text.trim().toUpperCase());
+            rows.clear();
+            hidden.clear();
+            List<City> all = DataModel.getDataModel().getAllCities();
+            if (!query.isEmpty()) {
+                for (City city : all) {
+                    if (city.matches(query)) rows.add(city);
+                }
+            } else {
+                Map<Continent, List<City>> groups = new EnumMap<>(Continent.class);
+                for (Continent group : Continent.values()) groups.put(group, new ArrayList<>());
+                for (City city : all) {
+                    groups.get(Continent.of(city)).add(city);
+                }
+                for (Continent group : Continent.values()) {
+                    List<City> cities = groups.get(group);
+                    if (cities.isEmpty()) continue;
+                    // Stable sort preserves the user's name/time order among the remaining cities.
+                    cities.sort(Comparator.comparingInt(city -> {
+                        int rank = group.featured.indexOf(city.getId());
+                        return rank < 0 ? Integer.MAX_VALUE : rank;
+                    }));
+                    hidden.put(group, Math.max(0, cities.size() - 5));
+                    rows.add(group);
+                    int count = expanded.contains(group) ? cities.size() : 0;
+                    rows.addAll(cities.subList(0, count));
+                }
+            }
+            notifyDataSetChanged();
+        }
+
+        void click(ListView list, View view, int position) {
+            Object row = getItem(position);
+            if (row instanceof Continent) {
+                Continent group = (Continent) row;
+                if (!expanded.remove(group)) expanded.add(group);
+                // Anchor the tapped heading, even if a selected city moves into the top section.
+                int top = Math.max(0, view.getTop() - list.getPaddingTop());
+                filter(search.getQueryText());
+                int header = rows.indexOf(group);
+                if (header >= 0) list.setSelectionFromTop(header, Math.min(top, list.getHeight() / 3));
+            } else if (row instanceof City) {
+                City city = (City) row;
+                if (!selected.remove(city)) selected.add(city);
+                boolean checked = selected.contains(city);
+                ((CheckBox) view.findViewById(R.id.city_onoff)).setChecked(checked);
+                view.announceForAccessibility(context.getString(checked
+                        ? R.string.city_checked : R.string.city_unchecked, city.getName()));
+            }
+        }
+
+        @Override public int getCount() { return rows.size(); }
+        @Override public Object getItem(int position) { return rows.get(position); }
+        @Override public long getItemId(int position) { return position; }
+        @Override public int getViewTypeCount() { return 3; }
+        @Override public boolean areAllItemsEnabled() { return false; }
+
+        @Override
+        public int getItemViewType(int position) {
+            Object row = getItem(position);
+            if (row instanceof City) return CITY;
+            return row instanceof Continent ? HEADER : SELECTED;
         }
 
         @Override
-        public long getItemId(int position) {
-            return position;
+        public boolean isEnabled(int position) {
+            Object row = getItem(position);
+            return row instanceof City || (row instanceof Continent && hidden.get(row) > 0);
         }
 
         @Override
         public View getView(int position, View view, ViewGroup parent) {
-            final int itemViewType = getItemViewType(position);
-            switch (itemViewType) {
-                case VIEW_TYPE_SELECTED_CITIES_HEADER:
-                    if (view == null) {
-                        view = mInflater.inflate(R.layout.city_list_header, parent, false);
-                    }
-                    return view;
-
-                case VIEW_TYPE_CITY:
-                    final City city = getItem(position);
-                    if (city == null) {
-                        throw new IllegalStateException("The desired city does not exist");
-                    }
-                    final TimeZone timeZone = city.getTimeZone();
-
-                    // Inflate a new view if necessary.
-                    if (view == null) {
-                        view = mInflater.inflate(R.layout.city_list_item, parent, false);
-                        final TextView index = view.findViewById(R.id.index);
-                        final TextView name = view.findViewById(R.id.city_name);
-                        final TextView time = view.findViewById(R.id.city_time);
-                        final CheckBox selected = view.findViewById(R.id.city_onoff);
-                        view.setTag(new CityItemHolder(index, name, time, selected));
-                    }
-
-                    // Bind data into the child views.
-                    final CityItemHolder holder = (CityItemHolder) view.getTag();
-                    holder.selected.setTag(city);
-                    holder.selected.setChecked(mUserSelectedCities.contains(city));
-                    holder.selected.setContentDescription(city.getName());
-                    holder.selected.setOnCheckedChangeListener(this);
-                    holder.name.setText(city.getName(), TextView.BufferType.SPANNABLE);
-                    holder.time.setText(getTimeCharSequence(timeZone));
-
-                    final boolean showIndex = getShowIndex(position);
-                    holder.index.setVisibility(showIndex ? View.VISIBLE : View.INVISIBLE);
-                    if (showIndex) {
-                        switch (getCitySort()) {
-                            case NAME:
-                                holder.index.setText(city.getIndexString());
-                                holder.index.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
-                                break;
-
-                            case UTC_OFFSET:
-                                holder.index.setText(Utils.getGMTHourOffset(timeZone, false));
-                                holder.index.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-                                break;
-                        }
-                    }
-
-                    // skip checkbox and other animations
-                    view.jumpDrawablesToCurrentState();
-                    view.setOnClickListener(this);
-                    return view;
+            Object row = getItem(position);
+            LayoutInflater inflater = LayoutInflater.from(context);
+            if (row instanceof Continent) {
+                Continent group = (Continent) row;
+                TextView title = view == null
+                        ? (TextView) inflater.inflate(R.layout.city_continent_header, parent, false)
+                        : (TextView) view;
+                int count = hidden.get(group);
+                boolean open = expanded.contains(group);
+                String name = context.getString(group.title);
+                title.setText(count == 0 ? name : context.getString(open
+                        ? R.string.collapse_cities : R.string.expand_cities, name, count));
+                title.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, count == 0 ? 0 :
+                        (open ? R.drawable.ic_caret_up : R.drawable.ic_caret_down), 0);
+                return title;
             }
-
-            throw new IllegalStateException("unexpected item view type: " + itemViewType);
-        }
-
-        @Override
-        public int getViewTypeCount() {
-            return 2;
-        }
-
-        @Override
-        public int getItemViewType(int position) {
-            return hasHeader() && position == 0 ? VIEW_TYPE_SELECTED_CITIES_HEADER : VIEW_TYPE_CITY;
-        }
-
-        @Override
-        public void onCheckedChanged(CompoundButton b, boolean checked) {
-            final City city = (City) b.getTag();
-            if (checked) {
-                mUserSelectedCities.add(city);
-                b.announceForAccessibility(mContext.getString(R.string.city_checked,
-                        city.getName()));
-            } else {
-                mUserSelectedCities.remove(city);
-                b.announceForAccessibility(mContext.getString(R.string.city_unchecked,
-                        city.getName()));
+            if (!(row instanceof City)) {
+                return view == null ? inflater.inflate(R.layout.city_list_header, parent, false) : view;
             }
+            City city = (City) row;
+            if (view == null) view = inflater.inflate(R.layout.city_list_item, parent, false);
+            CheckBox checked = view.findViewById(R.id.city_onoff);
+            checked.setChecked(selected.contains(city));
+            checked.setContentDescription(city.getName());
+            ((TextView) view.findViewById(R.id.city_name)).setText(city.getName()
+                    + " · " + regionFor(city));
+            clock.setTimeZone(city.getTimeZone());
+            clock.setTimeInMillis(System.currentTimeMillis());
+            ((TextView) view.findViewById(R.id.city_time)).setText(DateFormat.format(pattern, clock));
+            view.jumpDrawablesToCurrentState();
+            return view;
         }
 
-        @Override
-        public void onClick(View v) {
-            final CheckBox b = v.findViewById(R.id.city_onoff);
-            b.setChecked(!b.isChecked());
-        }
-
-        @Override
-        public Object[] getSections() {
-            if (mSectionHeaders == null) {
-                // Make an educated guess at the expected number of sections.
-                final int approximateSectionCount = getCount() / 5;
-                final List<String> sections = new ArrayList<>(approximateSectionCount);
-                final List<Integer> positions = new ArrayList<>(approximateSectionCount);
-
-                // Add a section for the "Selected Cities" header if it exists.
-                if (hasHeader()) {
-                    sections.add("+");
-                    positions.add(0);
-                }
-
-                for (int position = 0; position < getCount(); position++) {
-                    // Add a section if this position should show the section index.
-                    if (getShowIndex(position)) {
-                        final City city = getItem(position);
-                        if (city == null) {
-                            throw new IllegalStateException("The desired city does not exist");
-                        }
-                        switch (getCitySort()) {
-                            case NAME:
-                                sections.add(city.getIndexString());
-                                break;
-                            case UTC_OFFSET:
-                                final TimeZone timezone = city.getTimeZone();
-                                sections.add(Utils.getGMTHourOffset(timezone, false));
-                                break;
-                        }
-                        positions.add(position);
-                    }
-                }
-
-                mSectionHeaders = sections.toArray(new String[0]);
-                mSectionHeaderPositions = positions.toArray(new Integer[0]);
-            }
-            return mSectionHeaders;
-        }
-
-        @Override
-        public int getPositionForSection(int sectionIndex) {
-            return getSections().length == 0 ? 0 : mSectionHeaderPositions[sectionIndex];
-        }
-
-        @Override
-        public int getSectionForPosition(int position) {
-            if (getSections().length == 0) {
-                return 0;
-            }
-
-            for (int i = 0; i < mSectionHeaderPositions.length - 2; i++) {
-                if (position < mSectionHeaderPositions[i]) continue;
-                if (position >= mSectionHeaderPositions[i + 1]) continue;
-
-                return i;
-            }
-
-            return mSectionHeaderPositions.length - 1;
-        }
-
-        /**
-         * Clear the section headers to force them to be recomputed if they are now stale.
-         */
-        private void clearSectionHeaders() {
-            mSectionHeaders = null;
-            mSectionHeaderPositions = null;
-        }
-
-        /**
-         * Rebuilds all internal data structures from scratch.
-         */
-        private void refresh() {
-            // Update the 12/24 hour mode.
-            mIs24HoursMode = DateFormat.is24HourFormat(mContext);
-
-            // Refresh the user selections.
-            final List<City> selected = DataModel.getDataModel().getSelectedCities();
-            mUserSelectedCities.clear();
-            mUserSelectedCities.addAll(selected);
-            mOriginalUserSelectionCount = selected.size();
-
-            // Recompute section headers.
-            clearSectionHeaders();
-
-            // Recompute filtered cities.
-            filter(mSearchMenuItemController.getQueryText());
-        }
-
-        /**
-         * Filter the cities using the given {@code queryText}.
-         */
-        private void filter(String queryText) {
-            mSearchMenuItemController.setQueryText(queryText);
-            final String query = City.removeSpecialCharacters(queryText.toUpperCase());
-
-            // Compute the filtered list of cities.
-            final List<City> filteredCities;
-            if (TextUtils.isEmpty(query)) {
-                filteredCities = DataModel.getDataModel().getAllCities();
-            } else {
-                final List<City> unselected = DataModel.getDataModel().getUnselectedCities();
-                filteredCities = new ArrayList<>(unselected.size());
-                for (City city : unselected) {
-                    if (city.matches(query)) {
-                        filteredCities.add(city);
-                    }
-                }
-            }
-
-            // Swap in the filtered list of cities and notify of the data change.
-            mFilteredCities = filteredCities;
-            notifyDataSetChanged();
-        }
-
-        private boolean isFiltering() {
-            return !TextUtils.isEmpty(mSearchMenuItemController.getQueryText().trim());
-        }
-
-        private Collection<City> getSelectedCities() {
-            return mUserSelectedCities;
-        }
-
-        private boolean hasHeader() {
-            return !isFiltering() && mOriginalUserSelectionCount > 0;
-        }
-
-        private DataModel.CitySort getCitySort() {
-            return DataModel.getDataModel().getCitySort();
-        }
-
-        private Comparator<City> getCitySortComparator() {
-            return DataModel.getDataModel().getCityIndexComparator();
-        }
-
-        private CharSequence getTimeCharSequence(TimeZone timeZone) {
-            mCalendar.setTimeZone(timeZone);
-            return DateFormat.format(mIs24HoursMode ? mPattern24 : mPattern12, mCalendar);
-        }
-
-        private boolean getShowIndex(int position) {
-            // Indexes are never displayed on filtered cities.
-            if (isFiltering()) {
-                return false;
-            }
-
-            if (hasHeader()) {
-                // None of the original user selections should show their index.
-                if (position <= mOriginalUserSelectionCount) {
-                    return false;
-                }
-
-                // The first item after the original user selections must always show its index.
-                if (position == mOriginalUserSelectionCount + 1) {
-                    return true;
-                }
-            } else {
-                // None of the original user selections should show their index.
-                if (position < mOriginalUserSelectionCount) {
-                    return false;
-                }
-
-                // The first item after the original user selections must always show its index.
-                if (position == mOriginalUserSelectionCount) {
-                    return true;
-                }
-            }
-
-            // Otherwise compare the city with its predecessor to test if it is a header.
-            final City priorCity = getItem(position - 1);
-            final City city = getItem(position);
-            return getCitySortComparator().compare(priorCity, city) != 0;
-        }
-
-        /**
-         * Cache the child views of each city item view.
-         */
-        private static final class CityItemHolder {
-
-            private final TextView index;
-            private final TextView name;
-            private final TextView time;
-            private final CheckBox selected;
-
-            public CityItemHolder(TextView index, TextView name, TextView time, CheckBox selected) {
-                this.index = index;
-                this.name = name;
-                this.time = time;
-                this.selected = selected;
-            }
+        private String regionFor(City city) {
+            String zone = city.getTimeZone().getID();
+            if (zone.equals("Asia/Taipei") || zone.equals("Asia/Shanghai")
+                    || zone.equals("Asia/Macau") || zone.equals("Asia/Hong_Kong")) return "中国";
+            if (zone.startsWith("Asia/Tokyo")) return "日本";
+            if (zone.startsWith("Asia/Seoul")) return "韩国";
+            if (zone.startsWith("Asia/Kolkata")) return "印度";
+            if (zone.startsWith("Asia/Singapore")) return "新加坡";
+            if (zone.startsWith("Asia/Bangkok")) return "泰国";
+            if (zone.startsWith("Asia/Jakarta")) return "印度尼西亚";
+            if (zone.startsWith("Europe/")) return "欧洲";
+            if (zone.startsWith("America/")) return "美洲";
+            if (zone.startsWith("Australia/")) return "澳大利亚";
+            if (zone.startsWith("Africa/")) return "非洲";
+            return zone.substring(0, zone.indexOf('/') < 0 ? zone.length() : zone.indexOf('/'));
         }
     }
 
@@ -638,9 +360,6 @@ public final class CitySelectionActivity extends BaseActivity {
         public boolean onOptionsItemSelected(MenuItem item) {
             // Save the new sort order.
             DataModel.getDataModel().toggleCitySort();
-
-            // Section headers are influenced by sort order and must be cleared.
-            mCitiesAdapter.clearSectionHeaders();
 
             // Honor the new sort order in the adapter.
             mCitiesAdapter.filter(mSearchMenuItemController.getQueryText());

@@ -21,13 +21,13 @@ import static android.view.View.GONE;
 import static android.view.View.INVISIBLE;
 import static android.view.View.VISIBLE;
 import static com.android.deskclock.uidata.UiDataModel.Tab.CLOCKS;
-import static java.util.Calendar.DAY_OF_WEEK;
 
 import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.text.format.DateUtils;
 import android.view.GestureDetector;
@@ -49,9 +49,13 @@ import com.android.deskclock.data.DataModel;
 import com.android.deskclock.events.Events;
 import com.android.deskclock.uidata.UiDataModel;
 import com.android.deskclock.worldclock.CitySelectionActivity;
+import com.android.deskclock.worldclock.Continent;
 
 import java.util.Calendar;
+import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.TimeZone;
 
 /**
@@ -123,6 +127,7 @@ public final class ClockFragment extends DeskClockFragment {
             Utils.setClockStyle(mDigitalClock, mAnalogClock);
             Utils.setClockSecondsEnabled(mDigitalClock, mAnalogClock);
             Utils.updateDateGravity(mClockFrame);
+            bindLocalZone(mClockFrame);
         }
 
         // Schedule a runnable to update the date every quarter hour.
@@ -151,15 +156,16 @@ public final class ClockFragment extends DeskClockFragment {
             Utils.setClockStyle(mDigitalClock, mAnalogClock);
             Utils.setClockSecondsEnabled(mDigitalClock, mAnalogClock);
             Utils.updateDateGravity(mClockFrame);
+            bindLocalZone(mClockFrame);
         }
 
+        // Refresh the home clock before deciding whether to show the second pane.
+        mCityAdapter.citiesChanged();
         final View view = getView();
         if (view != null && view.findViewById(R.id.main_clock_left_pane) != null) {
             // Center the main clock frame by hiding the world clocks when none are selected.
             mCityList.setVisibility(mCityAdapter.getItemCount() == 0 ? GONE : VISIBLE);
         }
-        // force refresh so clock style changes apply immediately
-        mCityAdapter.citiesChanged();
 
         refreshAlarm();
     }
@@ -202,6 +208,48 @@ public final class ClockFragment extends DeskClockFragment {
     @Override
     public int getFabTargetVisibility() {
         return View.VISIBLE;
+    }
+
+    private static void bindLocalZone(View frame) {
+        TimeZone zone = TimeZone.getDefault();
+        long now = System.currentTimeMillis();
+        boolean dst = zone.inDaylightTime(new Date(now));
+        String name = zone.getDisplayName(dst, TimeZone.LONG);
+        String offset = bindZone(frame, zone, now);
+        Context context = frame.getContext();
+        if (dst && !name.contains(context.getString(R.string.zone_dst))) {
+            offset = context.getString(R.string.zone_with_dst, offset, context.getString(R.string.zone_dst));
+        }
+        showLocation(frame, Continent.localZoneLocation(context, zone));
+        TextView label = frame.findViewById(R.id.local_zone_label);
+        String title = name.startsWith("GMT") || name.startsWith("UTC")
+                ? offset : name + "  " + offset;
+        label.setText(frame.getContext().getString(R.string.local_zone, title));
+    }
+
+    private static void showLocation(View frame, String location) {
+        TextView label = frame.findViewById(R.id.city_location);
+        label.setText(location);
+        label.setVisibility(location.isEmpty() ? GONE : VISIBLE);
+    }
+
+    /** Use local civil hours, including daylight saving, without requiring a location. */
+    private static String bindZone(View frame, TimeZone zone, long now) {
+        Calendar local = Calendar.getInstance(zone);
+        local.setTimeInMillis(now);
+        int hour = local.get(Calendar.HOUR_OF_DAY);
+        boolean day = hour >= 6 && hour < 18;
+        ImageView icon = frame.findViewById(R.id.zone_icon);
+        Context context = frame.getContext();
+        icon.setImageResource(day ? R.drawable.zone_day : R.drawable.zone_night);
+        icon.setBackgroundTintList(ColorStateList.valueOf(context.getColor(
+                day ? R.color.zone_day_disc : R.color.zone_night_disc)));
+        icon.setContentDescription(context.getString(day ? R.string.zone_day : R.string.zone_night));
+
+        int minutes = zone.getOffset(local.getTimeInMillis()) / 60000;
+        int absolute = Math.abs(minutes);
+        return String.format(Locale.ROOT, "UTC%s%02d:%02d", minutes < 0 ? "-" : "+",
+                absolute / 60, absolute % 60);
     }
 
     /**
@@ -268,7 +316,12 @@ public final class ClockFragment extends DeskClockFragment {
     private final class QuarterHourRunnable implements Runnable {
         @Override
         public void run() {
-            mCityAdapter.notifyDataSetChanged();
+            mCityAdapter.citiesChanged();
+            if (mClockFrame != null) {
+                bindLocalZone(mClockFrame);
+                Utils.updateDate(mDateFormat, mDateFormatForAccessibility, mClockFrame);
+                mCityList.setVisibility(mCityAdapter.getItemCount() == 0 ? GONE : VISIBLE);
+            }
         }
     }
 
@@ -315,7 +368,7 @@ public final class ClockFragment extends DeskClockFragment {
         private final LayoutInflater mInflater;
         private final Context mContext;
         private final boolean mIsPortrait;
-        private final boolean mShowHomeClock;
+        private boolean mShowHomeClock;
         private final String mDateFormat;
         private final String mDateFormatForAccessibility;
 
@@ -396,6 +449,7 @@ public final class ClockFragment extends DeskClockFragment {
 
         @Override
         public void citiesChanged() {
+            mShowHomeClock = DataModel.getDataModel().getShowHomeClock();
             notifyDataSetChanged();
         }
 
@@ -405,6 +459,7 @@ public final class ClockFragment extends DeskClockFragment {
             private final TextClock mDigitalClock;
             private final AnalogClock mAnalogClock;
             private final TextView mHoursAhead;
+            private final View mRemoveCity;
 
             private CityViewHolder(View itemView) {
                 super(itemView);
@@ -413,6 +468,7 @@ public final class ClockFragment extends DeskClockFragment {
                 mDigitalClock = itemView.findViewById(R.id.digital_clock);
                 mAnalogClock = itemView.findViewById(R.id.analog_clock);
                 mHoursAhead = itemView.findViewById(R.id.hours_ahead);
+                mRemoveCity = itemView.findViewById(R.id.remove_city);
             }
 
             private void bind(Context context, City city) {
@@ -435,20 +491,42 @@ public final class ClockFragment extends DeskClockFragment {
 
                 // Bind the city name.
                 mName.setText(city.getName());
+                boolean removable = city.getId() != null;
+                mRemoveCity.setVisibility(removable ? VISIBLE : GONE);
+                if (removable) {
+                    mRemoveCity.setContentDescription(context.getString(R.string.city_remove,
+                            city.getName()));
+                    mRemoveCity.setOnClickListener(v -> {
+                        List<City> selected = new ArrayList<>(
+                                DataModel.getDataModel().getSelectedCities());
+                        selected.removeIf(item -> city.getId().equals(item.getId()));
+                        DataModel.getDataModel().setSelectedCities(selected);
+                    });
+                } else {
+                    mRemoveCity.setOnClickListener(null);
+                    mRemoveCity.setContentDescription(null);
+                }
+                final TimeZone zone = city.getTimeZone();
+                final TimeZone here = TimeZone.getDefault();
+                final long now = System.currentTimeMillis();
+                showLocation(itemView, Continent.location(context, city));
+                TextView offset = itemView.findViewById(R.id.zone_offset);
+                String utc = bindZone(itemView, zone, now);
+                offset.setText(zone.inDaylightTime(new Date(now))
+                        ? context.getString(R.string.zone_with_dst, utc, context.getString(R.string.zone_dst))
+                        : utc);
 
-                // Compute if the city week day matches the weekday of the current timezone.
-                final Calendar localCal = Calendar.getInstance(TimeZone.getDefault());
-                final Calendar cityCal = Calendar.getInstance(city.getTimeZone());
-                final boolean displayDayOfWeek =
-                        localCal.get(DAY_OF_WEEK) != cityCal.get(DAY_OF_WEEK);
-
-                // Compare offset from UTC time on today's date (daylight savings time, etc.)
-                final TimeZone currentTimeZone = TimeZone.getDefault();
-                final TimeZone cityTimeZone = TimeZone.getTimeZone(cityTimeZoneId);
-                final long currentTimeMillis = System.currentTimeMillis();
-                final long currentUtcOffset = currentTimeZone.getOffset(currentTimeMillis);
-                final long cityUtcOffset = cityTimeZone.getOffset(currentTimeMillis);
-                final long offsetDelta = cityUtcOffset - currentUtcOffset;
+                // Compare civil dates at one instant, including across year and date-line boundaries.
+                long offsetDelta = (long) zone.getOffset(now) - here.getOffset(now);
+                int days = (int) (Math.floorDiv(now + zone.getOffset(now), DateUtils.DAY_IN_MILLIS)
+                        - Math.floorDiv(now + here.getOffset(now), DateUtils.DAY_IN_MILLIS));
+                TextView day = itemView.findViewById(R.id.city_day);
+                day.setVisibility(days == 0 ? GONE : VISIBLE);
+                if (days != 0) {
+                    day.setText(days < -1 ? R.string.world_two_days_before
+                            : days == -1 ? R.string.world_yesterday
+                            : days == 1 ? R.string.alarm_tomorrow : R.string.world_two_days_after);
+                }
 
                 final int hoursDifferent = (int) (offsetDelta / DateUtils.HOUR_IN_MILLIS);
                 final int minutesDifferent = (int) (offsetDelta / DateUtils.MINUTE_IN_MILLIS) % 60;
@@ -460,10 +538,7 @@ public final class ClockFragment extends DeskClockFragment {
                 mHoursAhead.setVisibility(displayDifference ? VISIBLE : GONE);
                 final String timeString = Utils.createHoursDifferentString(
                         context, displayMinutes, isAhead, hoursDifferent, minutesDifferent);
-                mHoursAhead.setText(displayDayOfWeek ?
-                        (context.getString(isAhead ? R.string.world_hours_tomorrow
-                                : R.string.world_hours_yesterday, timeString))
-                        : timeString);
+                mHoursAhead.setText(timeString);
             }
         }
 
@@ -482,6 +557,7 @@ public final class ClockFragment extends DeskClockFragment {
 
             private void bind(Context context, String dateFormat,
                               String dateFormatForAccessibility) {
+                bindLocalZone(itemView);
                 Utils.refreshAlarm(context, itemView);
 
                 Utils.updateDate(dateFormat, dateFormatForAccessibility, itemView);

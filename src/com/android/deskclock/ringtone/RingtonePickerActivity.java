@@ -90,6 +90,7 @@ public class RingtonePickerActivity extends ToolbarBaseActivity
 
     /** Key to an extra that defines the name of the default ringtone. */
     private static final String EXTRA_DEFAULT_RINGTONE_NAME = "extra_default_ringtone_name";
+    private static final String EXTRA_RETURN_TO_ALARM_EDITOR = "return_to_alarm_editor";
 
     /** Key to an instance state value indicating if the selected ringtone is currently playing. */
     private static final String STATE_KEY_PLAYING = "extra_is_playing";
@@ -111,18 +112,25 @@ public class RingtonePickerActivity extends ToolbarBaseActivity
 
     /** Identifies the alarm to receive the selected ringtone; -1 indicates there is no alarm. */
     private long mAlarmId;
+    private boolean mReturnToAlarmEditor;
 
     /**
      * @return an intent that launches the ringtone picker to edit the ringtone of the given
      *      {@code alarm}
      */
     public static Intent createAlarmRingtonePickerIntent(Context context, Alarm alarm) {
+        return createAlarmRingtonePickerIntent(context, alarm, false);
+    }
+
+    public static Intent createAlarmRingtonePickerIntent(Context context, Alarm alarm,
+                                                          boolean returnToEditor) {
         return new Intent(context, RingtonePickerActivity.class)
                 .putExtra(EXTRA_TITLE, R.string.alarm_sound)
                 .putExtra(EXTRA_ALARM_ID, alarm.id)
                 .putExtra(EXTRA_RINGTONE_URI, alarm.alert)
                 .putExtra(EXTRA_DEFAULT_RINGTONE_URI, RingtoneManager.getDefaultUri(TYPE_ALARM))
-                .putExtra(EXTRA_DEFAULT_RINGTONE_NAME, R.string.default_alarm_ringtone_title);
+                .putExtra(EXTRA_DEFAULT_RINGTONE_NAME, R.string.default_alarm_ringtone_title)
+                .putExtra(EXTRA_RETURN_TO_ALARM_EDITOR, returnToEditor);
     }
 
     /**
@@ -156,6 +164,7 @@ public class RingtonePickerActivity extends ToolbarBaseActivity
         }
 
         mAlarmId = intent.getLongExtra(EXTRA_ALARM_ID, -1);
+        mReturnToAlarmEditor = intent.getBooleanExtra(EXTRA_RETURN_TO_ALARM_EDITOR, false);
         mDefaultRingtoneUri = intent.getParcelableExtra(EXTRA_DEFAULT_RINGTONE_URI);
         final int defaultRingtoneTitleId = intent.getIntExtra(EXTRA_DEFAULT_RINGTONE_NAME, 0);
         mDefaultRingtoneTitle = context.getString(defaultRingtoneTitleId);
@@ -186,7 +195,7 @@ public class RingtonePickerActivity extends ToolbarBaseActivity
 
     @Override
     protected void onPause() {
-        if (mSelectedRingtoneUri != null) {
+        if (mSelectedRingtoneUri != null && !mReturnToAlarmEditor) {
             if (mAlarmId != -1) {
                 final Context context = getApplicationContext();
                 final ContentResolver cr = getContentResolver();
@@ -218,6 +227,10 @@ public class RingtonePickerActivity extends ToolbarBaseActivity
 
     @Override
     protected void onStop() {
+        if (isFinishing() && mReturnToAlarmEditor && mSelectedRingtoneUri != null) {
+            setResult(RESULT_OK, new Intent().setData(mSelectedRingtoneUri)
+                    .addFlags(FLAG_GRANT_READ_URI_PERMISSION));
+        }
         if (!isChangingConfigurations()) {
             stopPlayingRingtone(getSelectedRingtoneHolder(), false);
         }

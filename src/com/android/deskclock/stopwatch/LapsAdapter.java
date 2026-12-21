@@ -76,7 +76,7 @@ class LapsAdapter extends RecyclerView.Adapter<LapsAdapter.LapItemHolder> {
     @Override
     public int getItemCount() {
         final int lapCount = getLaps().size();
-        final int currentLapCount = lapCount == 0 ? 0 : 1;
+        final int currentLapCount = lapCount > 0 && getStopwatch().isRunning() ? 1 : 0;
         return currentLapCount + lapCount;
     }
 
@@ -93,8 +93,10 @@ class LapsAdapter extends RecyclerView.Adapter<LapsAdapter.LapItemHolder> {
         final int lapNumber;
         final long totalTime;
 
-        // Lap will be null for the current lap.
-        final Lap lap = position == 0 ? null : getLaps().get(position - 1);
+        final boolean currentLapAtTop = !getLaps().isEmpty() && getStopwatch().isRunning();
+        // Lap is null only for the current lap while the stopwatch is running.
+        final Lap lap = currentLapAtTop && position == 0 ? null
+                : getLaps().get(position - (currentLapAtTop ? 1 : 0));
         if (lap != null) {
             // For a recorded lap, merely extract the values to format.
             lapTime = lap.getLapTime();
@@ -116,11 +118,11 @@ class LapsAdapter extends RecyclerView.Adapter<LapsAdapter.LapItemHolder> {
     @Override
     public long getItemId(int position) {
         final List<Lap> laps = getLaps();
-        if (position == 0) {
+        if (position == 0 && !laps.isEmpty() && getStopwatch().isRunning()) {
             return laps.size() + 1;
         }
-
-        return laps.get(position - 1).getLapNumber();
+        return laps.get(position - (!laps.isEmpty() && getStopwatch().isRunning() ? 1 : 0))
+                .getLapNumber();
     }
 
     /**
@@ -129,7 +131,7 @@ class LapsAdapter extends RecyclerView.Adapter<LapsAdapter.LapItemHolder> {
      */
     void updateCurrentLap(RecyclerView rv, long totalTime) {
         // If no laps exist there is nothing to do.
-        if (getItemCount() == 0) {
+        if (getItemCount() == 0 || !getStopwatch().isRunning()) {
             return;
         }
 
@@ -175,49 +177,6 @@ class LapsAdapter extends RecyclerView.Adapter<LapsAdapter.LapItemHolder> {
         mLastFormattedAccumulatedTimeLength = 0;
 
         notifyDataSetChanged();
-    }
-
-    /**
-     * @return a formatted textual description of lap times and total time
-     */
-    String getShareText() {
-        final Stopwatch stopwatch = getStopwatch();
-        final long totalTime = stopwatch.getTotalTime();
-        final String stopwatchTime = formatTime(totalTime, totalTime, ":");
-
-        // Choose a size for the builder that is unlikely to be resized.
-        final StringBuilder builder = new StringBuilder(1000);
-
-        // Add the total elapsed time of the stopwatch.
-        builder.append(mContext.getString(R.string.sw_share_main, stopwatchTime));
-        builder.append("\n");
-
-        final List<Lap> laps = getLaps();
-        if (!laps.isEmpty()) {
-            // Add a header for lap times.
-            builder.append(mContext.getString(R.string.sw_share_laps));
-            builder.append("\n");
-
-            // Loop through the laps in the order they were recorded; reverse of display order.
-            final String separator = DecimalFormatSymbols.getInstance().getDecimalSeparator() + " ";
-            for (int i = laps.size() - 1; i >= 0; i--) {
-                final Lap lap = laps.get(i);
-                builder.append(lap.getLapNumber());
-                builder.append(separator);
-                final long lapTime = lap.getLapTime();
-                builder.append(formatTime(lapTime, lapTime, " "));
-                builder.append("\n");
-            }
-
-            // Append the final lap
-            builder.append(laps.size() + 1);
-            builder.append(separator);
-            final long lapTime = DataModel.getDataModel().getCurrentLapTime(totalTime);
-            builder.append(formatTime(lapTime, lapTime, " "));
-            builder.append("\n");
-        }
-
-        return builder.toString();
     }
 
     /**

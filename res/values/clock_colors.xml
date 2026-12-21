@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="zone_day_disc">#533D1E</color>
+    <color name="zone_night_disc">#303B61</color>
+    <color name="timer_last_minute">#66351F</color>
+    <color name="timer_expired">#5C1B1B</color>
+</resources>

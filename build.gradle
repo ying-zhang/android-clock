@@ -7,14 +7,16 @@ android {
     compileSdk 37
 
     defaultConfig {
-        applicationId "com.android.deskclock"
+        applicationId "cn.ying.deskclock"
+        versionCode 6
+        versionName "24.0-cn.6"
         minSdkVersion 27
         targetSdkVersion 34
     }
 
     buildTypes {
         debug {
-            applicationIdSuffix ".dev"
+            applicationIdSuffix ".debug"
         }
         release {
             minifyEnabled true
@@ -67,3 +69,5 @@ tasks.withType(JavaCompile) {
     options.compilerArgs << '-Xlint:unchecked'
 //    options.deprecation = true
 }
+
+apply from: rootProject.file("release-signing.gradle")

@@ -85,7 +85,6 @@
             android:includeFontPadding="false"
             android:paddingStart="24dp"
             android:paddingEnd="24dp"
-            android:textSize="40sp"
             android:importantForAccessibility="no"
             tools:text="01:23"/>
 

@@ -749,7 +749,14 @@ public final class DataModel {
      */
     public void pauseStopwatch() {
         enforceMainLooper();
-        mStopwatchModel.setStopwatch(getStopwatch().pause());
+        final Stopwatch stopwatch = getStopwatch();
+        final List<Lap> laps = getLaps();
+        final long lastLapTime = laps.isEmpty() ? 0 : laps.get(0).getAccumulatedTime();
+        if (stopwatch.isRunning() && stopwatch.getTotalTime() > lastLapTime
+                && canAddMoreLaps()) {
+            mStopwatchModel.addLap();
+        }
+        mStopwatchModel.setStopwatch(stopwatch.pause());
     }
 
     /**

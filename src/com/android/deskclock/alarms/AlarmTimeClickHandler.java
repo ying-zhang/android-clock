@@ -106,6 +106,14 @@ public final class AlarmTimeClickHandler {
         }
     }
 
+    public void setChinaWorkdaysEnabled(Alarm alarm, boolean enabled) {
+        alarm.daysOfWeek = enabled ? com.android.deskclock.data.Weekdays.CHINA_WORKDAYS
+                : com.android.deskclock.data.Weekdays.fromCalendarDays(
+                        Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY,
+                        Calendar.THURSDAY, Calendar.FRIDAY);
+        mAlarmUpdateHandler.asyncUpdateAlarm(alarm, alarm.enabled, false);
+    }
+
     public void setDayOfWeekEnabled(Alarm alarm, boolean checked, int index) {
         final Calendar now = Calendar.getInstance();
         final Calendar oldNextAlarmTime = alarm.getNextAlarmTime(now);
@@ -133,6 +141,12 @@ public final class AlarmTimeClickHandler {
         mSelectedAlarm = alarm;
         Events.sendAlarmEvent(R.string.action_set_time, R.string.label_deskclock);
         TimePickerDialogFragment.show(mFragment, alarm.hour, alarm.minutes);
+    }
+
+    public void onEditAlarmClicked(AlarmItemHolder itemHolder) {
+        if (mFragment instanceof AlarmClockFragment) {
+            ((AlarmClockFragment) mFragment).showAlarmEditor(itemHolder.item);
+        }
     }
 
     public void dismissAlarmInstance(AlarmInstance alarmInstance) {
@@ -166,7 +180,12 @@ public final class AlarmTimeClickHandler {
             a.hour = hourOfDay;
             a.minutes = minute;
             a.enabled = true;
-            mAlarmUpdateHandler.asyncAddAlarm(a);
+            mAlarmUpdateHandler.asyncAddAlarm(a, addedAlarm -> {
+                mScrollHandler.setSmoothScrollStableId(addedAlarm.id);
+                if (mFragment instanceof AlarmClockFragment) {
+                    onEditAlarmClicked(new AlarmItemHolder(addedAlarm, null, this));
+                }
+            });
         } else {
             mSelectedAlarm.hour = hourOfDay;
             mSelectedAlarm.minutes = minute;

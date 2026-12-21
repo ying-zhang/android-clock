@@ -34,6 +34,7 @@ import com.google.android.material.snackbar.Snackbar;
 
 import java.util.Calendar;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -62,6 +63,10 @@ public final class AlarmUpdateHandler {
      * @param alarm The alarm to be added.
      */
     public void asyncAddAlarm(final Alarm alarm) {
+        asyncAddAlarm(alarm, null);
+    }
+
+    public void asyncAddAlarm(final Alarm alarm, final Consumer<Alarm> onAdded) {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         Handler handler = new Handler(Looper.getMainLooper());
         executor.execute(() -> {
@@ -84,6 +89,9 @@ public final class AlarmUpdateHandler {
 
             final AlarmInstance finalInstance = instance;
             handler.post(() -> {
+                if (alarm != null && onAdded != null) {
+                    onAdded.accept(alarm);
+                }
                 if (finalInstance != null) {
                     AlarmUtils.popAlarmSetSnackbar(
                             mSnackbarAnchor, finalInstance.getAlarmTime().getTimeInMillis());

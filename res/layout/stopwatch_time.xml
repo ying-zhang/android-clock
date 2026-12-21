@@ -31,9 +31,8 @@
         android:layout_weight="1"
         android:duplicateParentState="true"
         android:includeFontPadding="false"
-        android:paddingEnd="3dp"
-        android:paddingStart="30dp"
-        android:textSize="72sp"
+        android:paddingEnd="0dp"
+        android:paddingStart="16dp"
         tools:text="1"/>
 
     <TextView
@@ -44,9 +43,9 @@
         android:duplicateParentState="true"
         android:fontFamily="sans-serif"
         android:includeFontPadding="false"
-        android:paddingEnd="30dp"
-        android:paddingStart="3dp"
-        android:textSize="42sp"
+        android:paddingEnd="16dp"
+        android:paddingStart="0dp"
+        android:textSize="30sp"
         tools:text="23"/>
 
 </LinearLayout>

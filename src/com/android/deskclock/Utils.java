@@ -587,21 +587,11 @@ public class Utils {
         return timeString;
     }
 
-    /**
-     * @param context The context from which to obtain strings
-     * @param hours Hours to display (if any)
-     * @param minutes Minutes to display (if any)
-     * @param seconds Seconds to display
-     * @return Provided time formatted as a String
-     */
-    static String getTimeString(Context context, int hours, int minutes, int seconds) {
-        if (hours != 0) {
-            return context.getString(R.string.hours_minutes_seconds, hours, minutes, seconds);
-        }
-        if (minutes != 0) {
-            return context.getString(R.string.minutes_seconds, minutes, seconds);
-        }
-        return context.getString(R.string.seconds, seconds);
+    /** Use two digits per field so a countdown keeps the same width across minute boundaries. */
+    public static String formatDuration(int hours, int minutes, int seconds, boolean showHours) {
+        UiDataModel ui = UiDataModel.getUiDataModel();
+        String prefix = showHours || hours > 0 ? ui.getFormattedNumber(hours, 2) + ":" : "";
+        return prefix + ui.getFormattedNumber(minutes, 2) + ":" + ui.getFormattedNumber(seconds, 2);
     }
 
     public static final class ClickAccessibilityDelegate extends AccessibilityDelegateCompat {

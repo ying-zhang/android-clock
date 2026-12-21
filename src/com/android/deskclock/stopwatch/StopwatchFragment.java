@@ -24,9 +24,7 @@ import static android.view.View.INVISIBLE;
 import static android.view.View.VISIBLE;
 import static com.android.deskclock.uidata.UiDataModel.Tab.STOPWATCH;
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -53,7 +51,6 @@ import androidx.recyclerview.widget.SimpleItemAnimator;
 
 import com.android.deskclock.AnimatorUtils;
 import com.android.deskclock.DeskClockFragment;
-import com.android.deskclock.LogUtils;
 import com.android.deskclock.R;
 import com.android.deskclock.StopwatchTextController;
 import com.android.deskclock.ThemeUtils;
@@ -235,7 +232,6 @@ public final class StopwatchFragment extends DeskClockFragment {
                 doAddLap();
                 break;
             case PAUSED:
-                doShare();
                 break;
         }
     }
@@ -291,11 +287,8 @@ public final class StopwatchFragment extends DeskClockFragment {
                 break;
             case PAUSED:
                 left.setVisibility(VISIBLE);
-                right.setClickable(true);
-                right.setVisibility(VISIBLE);
-                final Drawable icShare = Utils.getVectorDrawable(context, R.drawable.ic_share);
-                right.setImageDrawable(icShare);
-                right.setContentDescription(resources.getString(R.string.sw_share_button));
+                right.setClickable(false);
+                right.setVisibility(INVISIBLE);
                 break;
         }
     }
@@ -332,35 +325,6 @@ public final class StopwatchFragment extends DeskClockFragment {
         mHundredthsTimeText.setAlpha(1f);
         if (priorState == Stopwatch.State.RUNNING) {
             updateFab(FAB_MORPH);
-        }
-    }
-
-    /**
-     * Send stopwatch time and lap times to an external sharing application.
-     */
-    private void doShare() {
-        // Disable the fab buttons to avoid double-taps on the share button.
-        updateFab(BUTTONS_DISABLE);
-
-        final String[] subjects = getResources().getStringArray(R.array.sw_share_strings);
-        final String subject = subjects[(int) (Math.random() * subjects.length)];
-        final String text = mLapsAdapter.getShareText();
-
-        @SuppressLint("InlinedApi")
-        final Intent shareIntent = new Intent(Intent.ACTION_SEND)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
-                .putExtra(Intent.EXTRA_SUBJECT, subject)
-                .putExtra(Intent.EXTRA_TEXT, text)
-                .setType("text/plain");
-
-        final Context context = getActivity();
-        final String title = context.getString(R.string.sw_share_button);
-        final Intent shareChooserIntent = Intent.createChooser(shareIntent, title);
-        try {
-            context.startActivity(shareChooserIntent);
-        } catch (ActivityNotFoundException anfe) {
-            LogUtils.e("Cannot share lap data because no suitable receiving Activity exists");
-            updateFab(BUTTONS_IMMEDIATE);
         }
     }
 
@@ -447,6 +411,13 @@ public final class StopwatchFragment extends DeskClockFragment {
      */
     private void toggleStopwatchState() {
         if (getStopwatch().isRunning()) {
+            final long totalTime = getStopwatch().getTotalTime();
+            final java.util.List<Lap> laps = DataModel.getDataModel().getLaps();
+            final long lastLapTime = laps.isEmpty() ? 0
+                    : laps.get(0).getAccumulatedTime();
+            if (totalTime > lastLapTime && canRecordMoreLaps()) {
+                doAddLap();
+            }
             doPause();
         } else {
             doStart();
@@ -490,7 +461,7 @@ public final class StopwatchFragment extends DeskClockFragment {
 
         // Update the current lap.
         final boolean currentLapIsVisible = mLapsLayoutManager.findFirstVisibleItemPosition() == 0;
-        if (!stopwatch.isReset() && currentLapIsVisible) {
+        if (stopwatch.isRunning() && currentLapIsVisible) {
             mLapsAdapter.updateCurrentLap(mLapsList, totalTime);
         }
     }
@@ -582,6 +553,7 @@ public final class StopwatchFragment extends DeskClockFragment {
                 return;
             }
             if (DataModel.getDataModel().isApplicationInForeground()) {
+                mLapsAdapter.notifyDataSetChanged();
                 updateUI(FAB_MORPH | BUTTONS_IMMEDIATE);
             }
         }

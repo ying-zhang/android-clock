@@ -20,25 +20,51 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <TextView
-        android:id="@+id/city_name"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:singleLine="true"
-        android:textAppearance="@style/body"
-        tools:text="Fictive city"/>
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/city_name"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="18sp"
+            tools:text="Fictive city" />
+
+        <TextView
+            android:id="@+id/city_day"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="?attr/colorPrimary"
+            android:textSize="13sp"
+            tools:text="Yesterday" />
+    </LinearLayout>
 
     <TextView
-        android:id="@+id/hours_ahead"
+        android:id="@+id/city_location"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="13sp"
+        tools:text="Country · Continent" />
+
+    <TextView
+        android:id="@+id/zone_offset"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:paddingTop="3dp"
-        android:ellipsize="end"
-        android:maxLines="2"
-        android:scrollHorizontally="true"
-        android:textAppearance="@style/SecondaryLabelTextAppearance"
-        tools:text="1 hour ahead"/>
+        android:textSize="13sp"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textDirection="ltr"
+        tools:text="UTC+08:00" />
 
 </LinearLayout>
 

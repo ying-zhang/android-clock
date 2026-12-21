@@ -62,7 +62,7 @@ public final class TimerTextController {
             }
         }
 
-        String time = Utils.getTimeString(mTextView.getContext(), hours, minutes, seconds);
+        String time = Utils.formatDuration(hours, minutes, seconds, true);
         if (isNegative && !(hours == 0 && minutes == 0 && seconds == 0)) {
             time = "\u2212" + time;
         }

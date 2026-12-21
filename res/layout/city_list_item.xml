@@ -22,25 +22,19 @@
     android:background="?attr/selectableItemBackground"
     android:minHeight="@dimen/cities_list_item_height"
     android:orientation="horizontal">
-    <TextView
-        android:id="@+id/index"
-        android:layout_width="74dip"
-        android:layout_height="match_parent"
-        android:gravity="center"
-        android:textStyle="bold"
-        android:textSize="@dimen/label_text_size"
-        android:textColor="@color/white" />
     <CheckBox
         android:id="@+id/city_onoff"
         android:layout_height="wrap_content"
         android:layout_width="wrap_content"
+        android:layout_marginStart="16dp"
+        android:focusable="false"
         android:clickable="false" />
     <TextView
         android:id="@+id/city_name"
         android:layout_width="0dip"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:paddingStart="16dip"
+        android:paddingStart="8dp"
         android:paddingEnd="10dip"
         android:ellipsize="end"
         android:singleLine="true"
@@ -49,6 +43,6 @@
         android:id="@+id/city_time"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="8dip"
+        android:layout_marginEnd="20dp"
         android:textAppearance="@style/SecondaryLabelTextAppearance" />
 </LinearLayout>

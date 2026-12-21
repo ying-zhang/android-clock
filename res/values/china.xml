@@ -1,0 +1,37 @@
+<resources>
+    <string name="timer_round_to_minute">Round timer end time</string>
+    <string name="timer_round_to_minute_summary">Round to the nearest minute when seconds are zero</string>
+    <string name="city_remove">Remove %1$s clock</string>
+    <string name="china_workdays">Legal workdays (including make-up days)</string>
+    <string name="china_workdays_detail">Legal workdays (including make-up days)</string>
+    <string name="china_holidays">Legal holidays (excluding make-up days)</string>
+    <string name="china_holidays_detail">Legal holidays (excluding make-up days)</string>
+    <string name="recent_timers">Recent durations</string>
+    <string name="remove_duration">Remove %1$s from recent durations</string>
+    <string name="asia">Asia</string>
+    <string name="europe">Europe</string>
+    <string name="north_america">North America</string>
+    <string name="south_america">South America</string>
+    <string name="africa">Africa</string>
+    <string name="oceania">Oceania</string>
+    <string name="antarctica">Antarctica</string>
+    <string name="expand_cities">%1$s  ·  %2$d more</string>
+    <string name="collapse_cities">%1$s  ·  Collapse</string>
+    <string name="timers_empty">No timers</string>
+    <string name="timers_hint">Tap + to add a timer</string>
+    <string name="timer_ends">Ends %1$s</string>
+    <string name="timer_ended">Ended %1$s</string>
+    <string name="timer_ready">Ready</string>
+    <string name="timer_short_minute">+1 min</string>
+    <string name="timer_resume">Resume</string>
+    <string name="local_zone">Local · %1$s</string>
+    <string name="zone_day">Day</string>
+    <string name="zone_night">Night</string>
+    <string name="timer_original_and_end">Set for %1$s  ·  %2$s</string>
+    <string name="world_yesterday">Yesterday</string>
+    <string name="world_two_days_before">Day before yesterday</string>
+    <string name="world_two_days_after">Day after tomorrow</string>
+    <string name="zone_dst">DST</string>
+    <string name="city_location">%1$s · %2$s</string>
+    <string name="zone_with_dst">%1$s · %2$s</string>
+</resources>

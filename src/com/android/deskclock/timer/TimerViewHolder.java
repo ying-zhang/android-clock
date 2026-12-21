@@ -17,10 +17,7 @@
 package com.android.deskclock.timer;
 
 import android.content.Context;
-import android.content.res.Configuration;
-import android.content.res.Resources;
 import android.view.View;
-import android.view.ViewGroup;
 
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -41,8 +38,6 @@ public class TimerViewHolder extends RecyclerView.ViewHolder {
         mTimerItem = (TimerItem) view;
         mTimerClickHandler = timerClickHandler;
 
-        setLayoutParams(view);
-
         view.findViewById(R.id.reset).setOnClickListener(v ->
                 DataModel.getDataModel().resetOrDeleteTimer(getTimer(), R.string.label_deskclock)
         );
@@ -58,47 +53,13 @@ public class TimerViewHolder extends RecyclerView.ViewHolder {
         mTimerId = timerId;
     }
 
-    private void setLayoutParams(View view) {
-        Resources res = view.getContext().getResources();
-        boolean isTablet = res.getBoolean(R.bool.rotateAlarmAlert);
-        int orientation = res.getConfiguration().orientation;
-        if (isTablet && orientation == Configuration.ORIENTATION_LANDSCAPE) {
-            ViewGroup.LayoutParams lp = view.getLayoutParams();
-            lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-            view.setLayoutParams(lp);
-        }
+    void updateTime() {
+        Timer timer = getTimer();
+        if (timer != null) mTimerItem.update(timer);
     }
 
-    /**
-     * @return {@code true} if the timer is in a state that requires continuous updates
-     */
-    boolean updateTime() {
-        final TimerItem view = mTimerItem;
-        if (view != null) {
-            final Timer timer = getTimer();
-            if (timer != null) {
-                view.update(timer);
-                return !timer.isReset();
-            }
-        }
-
-        return false;
-    }
-
-    int getTimerId() {
-        return mTimerId;
-    }
-
-    Timer getTimer() {
-        return DataModel.getDataModel().getTimer(getTimerId());
-    }
-
-    private final class ResetListener implements View.OnClickListener {
-        @Override
-        public void onClick(View v) {
-            DataModel.getDataModel().resetOrDeleteTimer(getTimer(), R.string.label_deskclock);
-        }
+    private Timer getTimer() {
+        return DataModel.getDataModel().getTimer(mTimerId);
     }
 
     private final View.OnClickListener mAddListener = v -> {

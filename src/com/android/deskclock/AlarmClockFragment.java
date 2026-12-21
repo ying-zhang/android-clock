@@ -25,10 +25,18 @@ import android.database.Cursor;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.text.format.DateFormat;
 import android.view.LayoutInflater;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.EditText;
+import android.widget.CheckBox;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.NumberPicker;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -37,6 +45,7 @@ import androidx.loader.content.CursorLoader;
 import androidx.loader.content.Loader;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.appcompat.app.AlertDialog;
 
 import com.android.deskclock.alarms.AlarmTimeClickHandler;
 import com.android.deskclock.alarms.AlarmUpdateHandler;
@@ -47,7 +56,10 @@ import com.android.deskclock.alarms.dataadapter.CollapsedAlarmViewHolder;
 import com.android.deskclock.alarms.dataadapter.ExpandedAlarmViewHolder;
 import com.android.deskclock.provider.Alarm;
 import com.android.deskclock.provider.AlarmInstance;
+import com.android.deskclock.data.Weekdays;
 import com.android.deskclock.uidata.UiDataModel;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.android.deskclock.widget.EmptyViewController;
 import com.android.deskclock.widget.toast.SnackbarManager;
 import com.android.deskclock.widget.toast.ToastManager;
@@ -55,6 +67,7 @@ import com.google.android.material.snackbar.Snackbar;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Calendar;
 
 /**
  * A fragment that displays a list of alarm time and allows interaction with them.
@@ -72,7 +85,6 @@ public final class AlarmClockFragment extends DeskClockFragment implements
     // can not be found, and toast message will pop up that the alarm has be deleted.
     public static final String SCROLL_TO_ALARM_INTENT_EXTRA = "deskclock.scroll.to.alarm";
 
-    private static final String KEY_EXPANDED_ID = "expandedId";
 
     // Updates "Today/Tomorrow" in the UI when midnight passes.
     private final Runnable mMidnightUpdater = new MidnightRunnable();
@@ -84,7 +96,6 @@ public final class AlarmClockFragment extends DeskClockFragment implements
     // Data
     private CursorLoader mCursorLoader;
     private long mScrollToAlarmId = Alarm.INVALID_ID;
-    private long mExpandedAlarmId = Alarm.INVALID_ID;
     private long mCurrentUpdateToken;
 
     // Controllers
@@ -93,6 +104,19 @@ public final class AlarmClockFragment extends DeskClockFragment implements
     private EmptyViewController mEmptyViewController;
     private AlarmTimeClickHandler mAlarmTimeClickHandler;
     private LinearLayoutManager mLayoutManager;
+    private Alarm mEditorDraft;
+    private boolean mEditorIsNew;
+    private AlertDialog mEditorDialog;
+    private NumberPicker mEditorHour;
+    private NumberPicker mEditorMinute;
+    private EditText mEditorLabel;
+    private TextView mEditorRepeatSummary;
+    private TextView mEditorRingtoneSummary;
+    private TextView mEditorDateSummary;
+    private LinearLayout mEditorCustomDays;
+    private MaterialSwitch mEditorEnabled;
+
+    private static final int REQUEST_ALARM_RINGTONE = 42;
 
     /**
      * The public no-arg constructor required by all fragments.
@@ -105,9 +129,6 @@ public final class AlarmClockFragment extends DeskClockFragment implements
     public void onCreate(Bundle savedState) {
         super.onCreate(savedState);
         mCursorLoader = (CursorLoader) LoaderManager.getInstance(this).initLoader(0, null, this);
-        if (savedState != null) {
-            mExpandedAlarmId = savedState.getLong(KEY_EXPANDED_ID, Alarm.INVALID_ID);
-        }
     }
 
     @Override
@@ -117,17 +138,7 @@ public final class AlarmClockFragment extends DeskClockFragment implements
         final Context context = getActivity();
 
         mRecyclerView = v.findViewById(R.id.alarms_recycler_view);
-        mLayoutManager = new LinearLayoutManager(context) {
-            @Override
-            protected void calculateExtraLayoutSpace(@NonNull RecyclerView.State state,
-                                                     @NonNull int[] extraLayoutSpace) {
-                // We need enough space so after expand/collapse, other items are still
-                // shown properly. The multiplier was chosen after tests
-                extraLayoutSpace[0] = 2 * getHeight();
-                extraLayoutSpace[1] = extraLayoutSpace[0];
-
-            }
-        };
+        mLayoutManager = new LinearLayoutManager(context);
         mRecyclerView.setLayoutManager(mLayoutManager);
         mMainLayout = v.findViewById(R.id.main);
         mAlarmUpdateHandler = new AlarmUpdateHandler(context, this, mMainLayout);
@@ -142,37 +153,6 @@ public final class AlarmClockFragment extends DeskClockFragment implements
         mItemAdapter.setHasStableIds();
         mItemAdapter.withViewTypes(new CollapsedAlarmViewHolder.Factory(inflater),
                 null, CollapsedAlarmViewHolder.VIEW_TYPE);
-        mItemAdapter.withViewTypes(new ExpandedAlarmViewHolder.Factory(context),
-                null, ExpandedAlarmViewHolder.VIEW_TYPE);
-        mItemAdapter.setOnItemChangedListener(new ItemAdapter.OnItemChangedListener() {
-            @Override
-            public void onItemChanged(ItemAdapter.ItemHolder<?> holder) {
-                if (((AlarmItemHolder) holder).isExpanded()) {
-                    if (mExpandedAlarmId != holder.itemId) {
-                        // Collapse the prior expanded alarm.
-                        final AlarmItemHolder aih = mItemAdapter.findItemById(mExpandedAlarmId);
-                        if (aih != null) {
-                            aih.collapse();
-                        }
-                        // Record the freshly expanded alarm.
-                        mExpandedAlarmId = holder.itemId;
-                        final RecyclerView.ViewHolder viewHolder =
-                                mRecyclerView.findViewHolderForItemId(mExpandedAlarmId);
-                        if (viewHolder != null) {
-                            smoothScrollTo(viewHolder.getBindingAdapterPosition());
-                        }
-                    }
-                } else if (mExpandedAlarmId == holder.itemId) {
-                    // The expanded alarm is now collapsed so update the tracking id.
-                    mExpandedAlarmId = Alarm.INVALID_ID;
-                }
-            }
-
-            @Override
-            public void onItemChanged(ItemAdapter.ItemHolder<?> holder, Object payload) {
-                /* No additional work to do */
-            }
-        });
         final ScrollPositionWatcher scrollPositionWatcher = new ScrollPositionWatcher();
         mRecyclerView.addOnLayoutChangeListener(scrollPositionWatcher);
         mRecyclerView.addOnScrollListener(scrollPositionWatcher);
@@ -263,7 +243,6 @@ public final class AlarmClockFragment extends DeskClockFragment implements
     public void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
         mAlarmTimeClickHandler.saveInstance(outState);
-        outState.putLong(KEY_EXPANDED_ID, mExpandedAlarmId);
     }
 
     @Override
@@ -330,18 +309,6 @@ public final class AlarmClockFragment extends DeskClockFragment implements
                 setTabScrolledToTop(true);
             }
 
-            // Expand the correct alarm.
-            if (mExpandedAlarmId != Alarm.INVALID_ID) {
-                final AlarmItemHolder aih = mItemAdapter.findItemById(mExpandedAlarmId);
-                if (aih != null) {
-                    mAlarmTimeClickHandler.setSelectedAlarm(aih.item);
-                    aih.expand();
-                } else {
-                    mAlarmTimeClickHandler.setSelectedAlarm(null);
-                    mExpandedAlarmId = Alarm.INVALID_ID;
-                }
-            }
-
             // Scroll to the selected alarm.
             if (mScrollToAlarmId != Alarm.INVALID_ID) {
                 scrollToAlarm(mScrollToAlarmId);
@@ -365,7 +332,6 @@ public final class AlarmClockFragment extends DeskClockFragment implements
         }
 
         if (alarmPosition >= 0) {
-            mItemAdapter.findItemById(alarmId).expand();
             smoothScrollTo(alarmPosition);
         } else {
             // Trying to display a deleted alarm should only happen from a missed notification for
@@ -409,9 +375,12 @@ public final class AlarmClockFragment extends DeskClockFragment implements
     }
 
     private void startCreatingAlarm() {
-        // Clear the currently selected alarm.
-        mAlarmTimeClickHandler.setSelectedAlarm(null);
-        TimePickerDialogFragment.show(this);
+        final Calendar firstRing = Calendar.getInstance();
+        firstRing.add(Calendar.MINUTE, 1);
+        final Alarm alarm = new Alarm(firstRing.get(Calendar.HOUR_OF_DAY),
+                firstRing.get(Calendar.MINUTE));
+        alarm.enabled = true;
+        showAlarmEditor(alarm, true);
     }
 
     @Override
@@ -421,6 +390,472 @@ public final class AlarmClockFragment extends DeskClockFragment implements
 
     public void removeItem(AlarmItemHolder itemHolder) {
         mItemAdapter.removeItem(itemHolder);
+    }
+
+    public void showAlarmEditor(AlarmItemHolder itemHolder) {
+        showAlarmEditor(itemHolder.item, false);
+    }
+
+    public void showAlarmEditor(Alarm alarm) {
+        showAlarmEditor(alarm, false);
+    }
+
+    private void showAlarmEditor(Alarm source, boolean isNew) {
+        if (!isAdded()) return;
+        final Context context = requireContext();
+        mEditorDraft = copyAlarm(source);
+        mEditorIsNew = isNew;
+
+        final LinearLayout page = new LinearLayout(context);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(20), dp(12), dp(20), dp(20));
+        page.setBackgroundColor(ThemeUtils.resolveColor(context, android.R.attr.colorBackground));
+
+        final LinearLayout header = new LinearLayout(context);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView close = editorTextButton(context, R.string.alarm_cancel);
+        final TextView title = new TextView(context);
+        title.setText(isNew ? R.string.add_alarm_title : R.string.alarm_settings);
+        title.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall);
+        title.setGravity(Gravity.CENTER);
+        final TextView save = editorTextButton(context,
+                isNew ? R.string.alarm_add : R.string.save_alarm);
+        header.addView(new View(context), new LinearLayout.LayoutParams(dp(52), dp(52)));
+        header.addView(title, new LinearLayout.LayoutParams(0, dp(52), 1));
+        page.addView(header);
+
+        final android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+        scroll.setFillViewport(true);
+        final LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+
+        final LinearLayout timeHeading = new LinearLayout(context);
+        timeHeading.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView timeTitle = new TextView(context);
+        timeTitle.setText(R.string.alarm_time_label);
+        timeTitle.setTextSize(16);
+        timeHeading.addView(timeTitle, new LinearLayout.LayoutParams(0, dp(56), 1));
+        mEditorEnabled = new MaterialSwitch(context);
+        mEditorEnabled.setText(R.string.alarm_enabled);
+        mEditorEnabled.setChecked(mEditorDraft.enabled);
+        mEditorEnabled.setOnCheckedChangeListener((button, checked) ->
+                mEditorDraft.enabled = checked);
+        timeHeading.addView(mEditorEnabled);
+        content.addView(timeHeading);
+
+        final LinearLayout wheels = new LinearLayout(context);
+        wheels.setGravity(Gravity.CENTER);
+        mEditorHour = createAlarmPicker(context, 0, 23, mEditorDraft.hour);
+        mEditorMinute = createAlarmPicker(context, 0, 59, mEditorDraft.minutes);
+        mEditorHour.setOnValueChangedListener((picker, oldValue, newValue) ->
+                updateAlarmDateSummary());
+        mEditorMinute.setOnValueChangedListener((picker, oldValue, newValue) ->
+                updateAlarmDateSummary());
+        wheels.addView(pickerColumn(context, mEditorHour, R.string.hour));
+        final TextView colon = new TextView(context);
+        colon.setText(":");
+        colon.setTextSize(28);
+        colon.setGravity(Gravity.CENTER);
+        wheels.addView(colon, new LinearLayout.LayoutParams(dp(28), dp(180)));
+        wheels.addView(pickerColumn(context, mEditorMinute, R.string.minute));
+        content.addView(wheels, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(205)));
+        mEditorDateSummary = new TextView(context);
+        mEditorDateSummary.setGravity(Gravity.CENTER);
+        mEditorDateSummary.setTextAppearance(
+                com.google.android.material.R.style.TextAppearance_Material3_BodyLarge);
+        mEditorDateSummary.setTextColor(ThemeUtils.resolveColor(context,
+                com.google.android.material.R.attr.colorOnSurfaceVariant));
+        content.addView(mEditorDateSummary, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42)));
+        updateAlarmDateSummary();
+
+        mEditorLabel = new EditText(context);
+        mEditorLabel.setSingleLine(true);
+        mEditorLabel.setText(mEditorDraft.label);
+        mEditorLabel.setHint(R.string.add_label);
+        mEditorLabel.setTextSize(17);
+        mEditorLabel.setPadding(dp(16), 0, dp(16), 0);
+        mEditorLabel.setBackgroundResource(R.drawable.alarm_background);
+        content.addView(mEditorLabel, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
+
+        final LinearLayout settings = new LinearLayout(context);
+        settings.setOrientation(LinearLayout.VERTICAL);
+        settings.setPadding(dp(14), dp(4), dp(14), dp(4));
+        settings.setBackgroundResource(R.drawable.alarm_background);
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        settingsParams.topMargin = dp(14);
+        content.addView(settings, settingsParams);
+
+        mEditorRepeatSummary = new TextView(context);
+        addEditorRow(context, settings, R.string.repeat, mEditorRepeatSummary,
+                R.drawable.ic_caret_down, this::showRepeatOptions);
+        updateRepeatSummary();
+
+        mEditorCustomDays = new LinearLayout(context);
+        mEditorCustomDays.setGravity(Gravity.CENTER);
+        mEditorCustomDays.setPadding(dp(4), dp(4), dp(4), dp(4));
+        mEditorCustomDays.setVisibility(isCustomRepeat() ? View.VISIBLE : View.GONE);
+        buildCustomDayButtons(context);
+        settings.addView(mEditorCustomDays, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
+
+        mEditorRingtoneSummary = new TextView(context);
+        updateRingtoneSummary();
+        addEditorRow(context, settings, R.string.alarm_sound, mEditorRingtoneSummary,
+                R.drawable.ic_caret_down, this::selectAlarmRingtone);
+
+        final MaterialSwitch vibrate = new MaterialSwitch(context);
+        vibrate.setText(R.string.alarm_vibrate);
+        vibrate.setChecked(mEditorDraft.vibrate);
+        vibrate.setOnCheckedChangeListener((button, checked) -> mEditorDraft.vibrate = checked);
+        settings.addView(vibrate, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
+
+        scroll.addView(content);
+        page.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+        final LinearLayout actions = new LinearLayout(context);
+        actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        actions.setPadding(0, dp(4), 0, 0);
+        close.setOnClickListener(v -> mEditorDialog.dismiss());
+        save.setOnClickListener(v -> saveAlarmEditor());
+        actions.addView(close, new LinearLayout.LayoutParams(dp(88), dp(56)));
+        actions.addView(save, new LinearLayout.LayoutParams(dp(88), dp(56)));
+        page.addView(actions, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
+
+        mEditorDialog = new AlertDialog.Builder(context).setView(page).create();
+        mEditorDialog.setCanceledOnTouchOutside(false);
+        mEditorDialog.setOnDismissListener(dialog -> clearAlarmEditor());
+        mEditorDialog.show();
+        final Window window = mEditorDialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawableResource(android.R.color.transparent);
+            window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT);
+        }
+    }
+
+    private Alarm copyAlarm(Alarm source) {
+        final Alarm copy = new Alarm(source.hour, source.minutes);
+        copy.id = source.id;
+        copy.enabled = source.enabled;
+        copy.daysOfWeek = source.daysOfWeek;
+        copy.vibrate = source.vibrate;
+        copy.label = source.label;
+        copy.alert = source.alert;
+        copy.deleteAfterUse = source.deleteAfterUse;
+        copy.increasingVolume = source.increasingVolume;
+        return copy;
+    }
+
+    private MaterialButton editorIconButton(Context context, int icon, int description) {
+        MaterialButton button = new MaterialButton(context, null,
+                com.google.android.material.R.attr.materialIconButtonStyle);
+        button.setIconResource(icon);
+        button.setContentDescription(context.getString(description));
+        return button;
+    }
+
+    private TextView editorTextButton(Context context, int textId) {
+        final TextView button = new TextView(context);
+        button.setText(textId);
+        button.setTextSize(16);
+        button.setTextColor(ThemeUtils.resolveColor(context,
+                R.attr.colorPrimary));
+        button.setGravity(Gravity.CENTER);
+        button.setClickable(true);
+        button.setFocusable(true);
+        button.setBackgroundResource(android.R.color.transparent);
+        return button;
+    }
+
+    private NumberPicker createAlarmPicker(Context context, int min, int max, int value) {
+        final NumberPicker picker = new NumberPicker(context);
+        picker.setMinValue(min);
+        picker.setMaxValue(max);
+        picker.setValue(value);
+        picker.setWrapSelectorWheel(true);
+        picker.setFormatter(number -> String.format(java.util.Locale.getDefault(), "%02d", number));
+        picker.post(() -> {
+            for (int i = 0; i < picker.getChildCount(); i++) {
+                if (picker.getChildAt(i) instanceof TextView) {
+                    ((TextView) picker.getChildAt(i)).setTextSize(30);
+                }
+            }
+        });
+        return picker;
+    }
+
+    private View pickerColumn(Context context, NumberPicker picker, int labelId) {
+        final LinearLayout column = new LinearLayout(context);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.CENTER);
+        column.addView(picker, new LinearLayout.LayoutParams(dp(112), dp(160)));
+        final TextView label = new TextView(context);
+        label.setText(labelId);
+        label.setGravity(Gravity.CENTER);
+        label.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
+        column.addView(label, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(32)));
+        return column;
+    }
+
+    private void addEditorRow(Context context, LinearLayout parent, int labelId,
+                              TextView value, int icon, Runnable action) {
+        final LinearLayout row = new LinearLayout(context);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4), 0, dp(4), 0);
+        row.setMinimumHeight(dp(64));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setBackgroundResource(android.R.drawable.list_selector_background);
+        final TextView label = new TextView(context);
+        label.setText(labelId);
+        label.setTextSize(16);
+        row.addView(label, new LinearLayout.LayoutParams(dp(92),
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        value.setTextSize(14);
+        value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        value.setMaxLines(1);
+        value.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        row.addView(value, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        final ImageView arrow = new ImageView(context);
+        arrow.setImageResource(icon);
+        row.addView(arrow, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        row.setOnClickListener(v -> action.run());
+        parent.addView(row);
+    }
+
+    private void updateRepeatSummary() {
+        if (mEditorRepeatSummary == null || mEditorDraft == null) return;
+        if (mEditorDraft.daysOfWeek.isChinaWorkdays()) {
+            mEditorRepeatSummary.setText(R.string.china_workdays);
+        } else if (mEditorDraft.daysOfWeek.isChinaHolidays()) {
+            mEditorRepeatSummary.setText(R.string.china_holidays);
+        } else if (!mEditorDraft.daysOfWeek.isRepeating()) {
+            mEditorRepeatSummary.setText(R.string.repeat_once);
+        } else {
+            mEditorRepeatSummary.setText(mEditorDraft.daysOfWeek.toString(requireContext(),
+                    com.android.deskclock.data.DataModel.getDataModel().getWeekdayOrder()));
+        }
+        updateAlarmDateSummary();
+    }
+
+    private void showRepeatOptions() {
+        final String[] options = {
+                getString(R.string.repeat_once),
+                getString(R.string.every_day),
+                getString(R.string.china_workdays_detail),
+                getString(R.string.china_holidays_detail),
+                getString(R.string.custom_days)
+        };
+        final int selected = mEditorDraft.daysOfWeek.isChinaWorkdays() ? 2
+                : mEditorDraft.daysOfWeek.isChinaHolidays() ? 3
+                : mEditorDraft.daysOfWeek.getBits() == 0 ? 0
+                : mEditorDraft.daysOfWeek.getBits() == 0x7f ? 1
+                : 4;
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.repeat)
+                .setSingleChoiceItems(options, selected, (dialog, which) -> {
+                    switch (which) {
+                        case 0:
+                            mEditorDraft.daysOfWeek = Weekdays.NONE;
+                            mEditorCustomDays.setVisibility(View.GONE);
+                            updateRepeatSummary();
+                            dialog.dismiss();
+                            break;
+                        case 1:
+                            mEditorDraft.daysOfWeek = Weekdays.fromCalendarDays(
+                                    Calendar.SUNDAY, Calendar.MONDAY, Calendar.TUESDAY,
+                                    Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY,
+                                    Calendar.SATURDAY);
+                            mEditorCustomDays.setVisibility(View.GONE);
+                            updateRepeatSummary();
+                            dialog.dismiss();
+                            break;
+                        case 2:
+                            mEditorDraft.daysOfWeek = Weekdays.CHINA_WORKDAYS;
+                            mEditorCustomDays.setVisibility(View.GONE);
+                            updateRepeatSummary();
+                            dialog.dismiss();
+                            break;
+                        case 3:
+                            mEditorDraft.daysOfWeek = Weekdays.CHINA_HOLIDAYS;
+                            mEditorCustomDays.setVisibility(View.GONE);
+                            updateRepeatSummary();
+                            dialog.dismiss();
+                            break;
+                        case 4:
+                            if (mEditorDraft.daysOfWeek.isChinaWorkdays()) {
+                                mEditorDraft.daysOfWeek = Weekdays.fromCalendarDays(
+                                        Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY,
+                                        Calendar.THURSDAY, Calendar.FRIDAY);
+                            } else if (mEditorDraft.daysOfWeek.isChinaHolidays()) {
+                                mEditorDraft.daysOfWeek = Weekdays.NONE;
+                            }
+                            buildCustomDayButtons(requireContext());
+                            dialog.dismiss();
+                            mEditorCustomDays.setVisibility(View.VISIBLE);
+                            updateRepeatSummary();
+                            break;
+                    }
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void showCustomDays() {
+        final List<Integer> days = com.android.deskclock.data.DataModel.getDataModel()
+                .getWeekdayOrder().getCalendarDays();
+        final String[] labels = new String[days.size()];
+        final boolean[] checked = new boolean[days.size()];
+        for (int i = 0; i < days.size(); i++) {
+            labels[i] = UiDataModel.getUiDataModel().getLongWeekday(days.get(i));
+            checked[i] = !mEditorDraft.daysOfWeek.isChinaWorkdays()
+                    && mEditorDraft.daysOfWeek.isBitOn(days.get(i));
+        }
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.custom_days)
+                .setMultiChoiceItems(labels, checked,
+                        (dialog, which, isChecked) -> checked[which] = isChecked)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.done, (dialog, which) -> {
+                    int[] selectedDays = new int[days.size()];
+                    int count = 0;
+                    for (int i = 0; i < days.size(); i++) {
+                        if (checked[i]) selectedDays[count++] = days.get(i);
+                    }
+                    mEditorDraft.daysOfWeek = Weekdays.fromCalendarDays(
+                            java.util.Arrays.copyOf(selectedDays, count));
+                    updateRepeatSummary();
+                }).show();
+    }
+
+    private boolean isCustomRepeat() {
+        return mEditorDraft != null && mEditorDraft.daysOfWeek.isRepeating()
+                && !mEditorDraft.daysOfWeek.isChinaWorkdays()
+                && !mEditorDraft.daysOfWeek.isChinaHolidays()
+                && mEditorDraft.daysOfWeek.getBits() != 0x7f;
+    }
+
+    private void buildCustomDayButtons(Context context) {
+        if (mEditorCustomDays == null) return;
+        mEditorCustomDays.removeAllViews();
+        final int[] days = {Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY,
+                Calendar.THURSDAY, Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY};
+        for (int day : days) {
+            final CheckBox button = new CheckBox(context);
+            button.setText(UiDataModel.getUiDataModel().getShortWeekday(day));
+            button.setTextSize(12);
+            button.setGravity(Gravity.CENTER);
+            button.setButtonDrawable(null);
+            button.setBackgroundResource(R.drawable.toggle_circle);
+            button.setPadding(0, 0, 0, 0);
+            button.setChecked(mEditorDraft.daysOfWeek.isBitOn(day));
+            updateCustomDayButtonAppearance(button, context);
+            button.setOnClickListener(v -> {
+                int bits = mEditorDraft.daysOfWeek.getBits();
+                mEditorDraft.daysOfWeek = Weekdays.fromBits(bits).setBit(day, button.isChecked());
+                updateCustomDayButtonAppearance(button, context);
+                updateRepeatSummary();
+            });
+            mEditorCustomDays.addView(button, new LinearLayout.LayoutParams(0, dp(48), 1));
+        }
+    }
+
+    private void updateCustomDayButtonAppearance(CheckBox button, Context context) {
+        button.setTextColor(ThemeUtils.resolveColor(context, button.isChecked()
+                ? android.R.attr.windowBackground : R.attr.colorOnSurface));
+    }
+
+    private void selectAlarmRingtone() {
+        startActivityForResult(com.android.deskclock.ringtone.RingtonePickerActivity
+                .createAlarmRingtonePickerIntent(requireContext(), mEditorDraft, true),
+                REQUEST_ALARM_RINGTONE);
+    }
+
+    private void updateRingtoneSummary() {
+        if (mEditorRingtoneSummary != null && mEditorDraft != null) {
+            mEditorRingtoneSummary.setText(com.android.deskclock.data.DataModel.getDataModel()
+                    .getRingtoneTitle(mEditorDraft.alert));
+        }
+    }
+
+    private void saveAlarmEditor() {
+        if (mEditorDraft == null) return;
+        mEditorDraft.hour = mEditorHour.getValue();
+        mEditorDraft.minutes = mEditorMinute.getValue();
+        mEditorDraft.enabled = mEditorEnabled.isChecked();
+        mEditorDraft.label = mEditorLabel.getText().toString().trim();
+        if (mEditorIsNew) {
+            mAlarmUpdateHandler.asyncAddAlarm(mEditorDraft);
+        } else {
+            mAlarmUpdateHandler.asyncUpdateAlarm(mEditorDraft, true, false);
+        }
+        mEditorDialog.dismiss();
+    }
+
+    private void clearAlarmEditor() {
+        mEditorDraft = null;
+        mEditorDialog = null;
+        mEditorHour = null;
+        mEditorMinute = null;
+        mEditorLabel = null;
+        mEditorRepeatSummary = null;
+        mEditorRingtoneSummary = null;
+        mEditorDateSummary = null;
+        mEditorEnabled = null;
+    }
+
+    private void updateAlarmDateSummary() {
+        if (mEditorDraft == null || mEditorDateSummary == null
+                || mEditorHour == null || mEditorMinute == null) return;
+        mEditorDraft.hour = mEditorHour.getValue();
+        mEditorDraft.minutes = mEditorMinute.getValue();
+        final Calendar now = Calendar.getInstance();
+        final Calendar next = mEditorDraft.getNextAlarmTime(now);
+        String dayText;
+        if (sameDate(now, next)) {
+            dayText = getString(R.string.alarm_next_ring_today);
+        } else {
+            Calendar tomorrow = (Calendar) now.clone();
+            tomorrow.add(Calendar.DAY_OF_YEAR, 1);
+            if (sameDate(tomorrow, next)) {
+                dayText = getString(R.string.alarm_next_ring_tomorrow);
+            } else {
+                dayText = getString(R.string.alarm_next_ring_date,
+                        DateFormat.getDateFormat(requireContext()).format(next.getTime()));
+            }
+        }
+        long minutes = Math.max(0, (next.getTimeInMillis() - now.getTimeInMillis() + 59999) / 60000);
+        long days = minutes / (24 * 60);
+        long hours = (minutes / 60) % 24;
+        long mins = minutes % 60;
+        mEditorDateSummary.setText(getString(R.string.alarm_next_ring_after,
+                dayText, days, hours, mins));
+    }
+
+    private boolean sameDate(Calendar first, Calendar second) {
+        return first.get(Calendar.YEAR) == second.get(Calendar.YEAR)
+                && first.get(Calendar.DAY_OF_YEAR) == second.get(Calendar.DAY_OF_YEAR);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    @Override
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_ALARM_RINGTONE && resultCode == Activity.RESULT_OK
+                && data != null && data.getData() != null && mEditorDraft != null) {
+            mEditorDraft.alert = data.getData();
+            updateRingtoneSummary();
+        }
     }
 
     /**

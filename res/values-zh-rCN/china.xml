@@ -1,0 +1,37 @@
+<resources>
+    <string name="china_workdays">法定工作日（含调休）</string>
+    <string name="china_workdays_detail">法定工作日（含调休）</string>
+    <string name="china_holidays">法定节假日（非调休）</string>
+    <string name="china_holidays_detail">法定节假日（非调休）</string>
+    <string name="recent_timers">最近使用</string>
+    <string name="remove_duration">删除最近时长 %1$s</string>
+    <string name="asia">亚洲</string>
+    <string name="europe">欧洲</string>
+    <string name="north_america">北美洲</string>
+    <string name="south_america">南美洲</string>
+    <string name="africa">非洲</string>
+    <string name="oceania">大洋洲</string>
+    <string name="antarctica">南极洲</string>
+    <string name="expand_cities">%1$s　展开其余 %2$d 项</string>
+    <string name="collapse_cities">%1$s　收起</string>
+    <string name="timers_empty">暂无计时</string>
+    <string name="timers_hint">点下方的 ＋ 添加计时</string>
+    <string name="timer_ends">%1$s 结束</string>
+    <string name="timer_ended">%1$s 已结束</string>
+    <string name="timer_ready">待开始</string>
+    <string name="timer_short_minute">+1 分钟</string>
+    <string name="timer_resume">继续</string>
+    <string name="local_zone">本地 · %1$s</string>
+    <string name="zone_day">白天</string>
+    <string name="zone_night">夜间</string>
+    <string name="timer_original_and_end">时长 %1$s  ·  %2$s</string>
+    <string name="timer_round_to_minute">结束时间四舍五入</string>
+    <string name="timer_round_to_minute_summary">秒数为零时，按最近整分钟处理</string>
+    <string name="city_remove">删除%1$s时钟</string>
+    <string name="world_yesterday">昨天</string>
+    <string name="world_two_days_before">前天</string>
+    <string name="world_two_days_after">后天</string>
+    <string name="zone_dst">夏令时</string>
+    <string name="city_location">%1$s · %2$s</string>
+    <string name="zone_with_dst">%1$s · %2$s</string>
+</resources>

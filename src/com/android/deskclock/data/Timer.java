@@ -161,6 +161,12 @@ public final class Timer {
         return getTotalLength() - getRemainingTime();
     }
 
+    /** Wall time captured at the same start/resume as the elapsed clock. */
+    public long getWallClockExpiration() {
+        if (isReset() || isPaused()) throw new IllegalStateException("Timer is not ticking");
+        return mLastStartWallClockTime + mRemainingTime;
+    }
+
     long getLastStartTime() { return mLastStartTime; }
     long getLastWallClockTime() { return mLastStartWallClockTime; }
 
@@ -357,7 +363,7 @@ public final class Timer {
      *     <li>{@link State#RESET RESET} timers; ties broken by {@link #getLength()}</li>
      * </ol>
      */
-    static final Comparator<Timer> EXPIRY_COMPARATOR = new Comparator<>() {
+    public static final Comparator<Timer> EXPIRY_COMPARATOR = new Comparator<>() {
 
         private final List<State> stateExpiryOrder = Arrays.asList(MISSED, EXPIRED, RUNNING, PAUSED,
                 RESET);
@@ -370,10 +376,11 @@ public final class Timer {
             int order = Integer.compare(stateIndex1, stateIndex2);
             if (order == 0) {
                 final State state = timer1.getState();
-                if (state == RESET) {
-                    order = Long.compare(timer1.getLength(), timer2.getLength());
-                } else {
+                // Compare fixed instants, never two separate samples of the ticking clock.
+                if (state == PAUSED || state == RESET) {
                     order = Long.compare(timer1.getRemainingTime(), timer2.getRemainingTime());
+                } else {
+                    order = Long.compare(timer1.getExpirationTime(), timer2.getExpirationTime());
                 }
             }
 

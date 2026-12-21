@@ -29,10 +29,8 @@
         <item name="android:fontFeatureSettings">tnum</item>
     </style>
 
-    <style name="world_clock_time">
-        <item name="android:textSize">48sp</item>
-        <item name="android:textColor">@color/white</item>
-        <item name="android:fontFamily">sans-serif-light</item>
+    <style name="world_clock_time" parent="display_time">
+        <item name="android:textSize">36sp</item>
     </style>
 
     <style name="body">
@@ -163,19 +161,7 @@
         <item name="android:textSize">22.0sp</item>
     </style>
 
-    <style name="TimerSetupTime">
-        <item name="layout_constraintBottom_toBottomOf">@id/timer_setup_time_bottom</item>
-        <item name="layout_constraintEnd_toEndOf">@id/timer_setup_digits</item>
-        <item name="layout_constraintStart_toStartOf">@id/timer_setup_digits</item>
-        <item name="layout_constraintTop_toTopOf">@id/timer_setup_time_top</item>
-    </style>
 
-    <style name="TimerSetupDigits">
-        <item name="layout_constraintBottom_toBottomOf">parent</item>
-        <item name="layout_constraintEnd_toEndOf">parent</item>
-        <item name="layout_constraintStart_toStartOf">parent</item>
-        <item name="layout_constraintTop_toBottomOf">@id/timer_setup_time</item>
-    </style>
 
     <style name="Theme.DeskClock.DigitalWidgetTransparentDarkBg" parent="Theme.Material3Expressive.DynamicColors.Light">
         <item name="appWidgetBackgroundTint">@android:color/transparent</item>

@@ -176,6 +176,13 @@
             android:key="timer_vibrate"
             android:title="@string/timer_vibrate_title"
             app:iconSpaceReserved="false"  />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="timer_round_to_minute"
+            android:summary="@string/timer_round_to_minute_summary"
+            android:title="@string/timer_round_to_minute"
+            app:iconSpaceReserved="false" />
     </PreferenceCategory>
 
 </PreferenceScreen>
