@@ -9,7 +9,7 @@ android {
     defaultConfig {
         applicationId "cn.ying.deskclock"
         versionCode 6
-        versionName "24.0-cn.6"
+        versionName "lineage-24.0.cn"
         minSdkVersion 27
         targetSdkVersion 34
     }
