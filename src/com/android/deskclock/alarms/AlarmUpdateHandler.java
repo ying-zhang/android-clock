@@ -35,8 +35,7 @@ import com.google.android.material.snackbar.Snackbar;
 import java.util.Calendar;
 import java.util.List;
 import java.util.function.Consumer;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import com.android.deskclock.AsyncHandler;
 
 /**
  * API for asynchronously mutating a single alarm.
@@ -67,36 +66,37 @@ public final class AlarmUpdateHandler {
     }
 
     public void asyncAddAlarm(final Alarm alarm, final Consumer<Alarm> onAdded) {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
         Handler handler = new Handler(Looper.getMainLooper());
-        executor.execute(() -> {
-            AlarmInstance instance = null;
-            if (alarm != null) {
-                Events.sendAlarmEvent(R.string.action_create, R.string.label_deskclock);
-                ContentResolver cr = mAppContext.getContentResolver();
+        AsyncHandler.post(() -> {
+            synchronized (AlarmStateManager.class) {
+                AlarmInstance instance = null;
+                if (alarm != null) {
+                    Events.sendAlarmEvent(R.string.action_create, R.string.label_deskclock);
+                    ContentResolver cr = mAppContext.getContentResolver();
 
-                // Add alarm to db
-                Alarm newAlarm = Alarm.addAlarm(cr, alarm);
+                    // Add alarm to db
+                    Alarm newAlarm = Alarm.addAlarm(cr, alarm);
 
-                // Be ready to scroll to this alarm on UI later.
-                mScrollHandler.setSmoothScrollStableId(newAlarm.id);
+                    // Be ready to scroll to this alarm on UI later.
+                    mScrollHandler.setSmoothScrollStableId(newAlarm.id);
 
-                // Create and add instance to db
-                if (newAlarm.enabled) {
-                    instance = setupAlarmInstance(newAlarm);
+                    // Create and add instance to db
+                    if (newAlarm.enabled) {
+                        instance = setupAlarmInstance(newAlarm);
+                    }
                 }
+
+                final AlarmInstance finalInstance = instance;
+                handler.post(() -> {
+                    if (alarm != null && onAdded != null) {
+                        onAdded.accept(alarm);
+                    }
+                    if (finalInstance != null) {
+                        AlarmUtils.popAlarmSetSnackbar(
+                                mSnackbarAnchor, finalInstance.getAlarmTime().getTimeInMillis());
+                    }
+                });
             }
-
-            final AlarmInstance finalInstance = instance;
-            handler.post(() -> {
-                if (alarm != null && onAdded != null) {
-                    onAdded.accept(alarm);
-                }
-                if (finalInstance != null) {
-                    AlarmUtils.popAlarmSetSnackbar(
-                            mSnackbarAnchor, finalInstance.getAlarmTime().getTimeInMillis());
-                }
-            });
         });
     }
 
@@ -109,46 +109,48 @@ public final class AlarmUpdateHandler {
      */
     public void asyncUpdateAlarm(final Alarm alarm, final boolean popToast,
             final boolean minorUpdate) {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
         Handler handler = new Handler(Looper.getMainLooper());
-        executor.execute(() -> {
-            ContentResolver cr = mAppContext.getContentResolver();
+        AsyncHandler.post(() -> {
+            synchronized (AlarmStateManager.class) {
+                ContentResolver cr = mAppContext.getContentResolver();
 
-            // Update alarm
-            Alarm.updateAlarm(cr, alarm);
+                // Update alarm
+                Alarm.updateAlarm(cr, alarm);
 
-            if (minorUpdate) {
-                // just update the instance in the database and update notifications.
-                final List<AlarmInstance> instanceList =
-                        AlarmInstance.getInstancesByAlarmId(cr, alarm.id);
-                for (AlarmInstance instance : instanceList) {
-                    // Make a copy of the existing instance
-                    final AlarmInstance newInstance = new AlarmInstance(instance);
-                    // Copy over minor change data to the instance; we don't know
-                    // exactly which minor field changed, so just copy them all.
-                    newInstance.mVibrate = alarm.vibrate;
-                    newInstance.mRingtone = alarm.alert;
-                    newInstance.mLabel = alarm.label;
-                    // Since we copied the mId of the old instance and the mId is used
-                    // as the primary key in the AlarmInstance table, this will replace
-                    // the existing instance.
-                    AlarmInstance.updateInstance(cr, newInstance);
-                    // Update the notification for this instance.
-                    AlarmNotifications.updateNotification(mAppContext, newInstance);
+                if (minorUpdate) {
+                    // just update the instance in the database and update notifications.
+                    final List<AlarmInstance> instanceList =
+                            AlarmInstance.getInstancesByAlarmId(cr, alarm.id);
+                    for (AlarmInstance instance : instanceList) {
+                        // Make a copy of the existing instance
+                        final AlarmInstance newInstance = new AlarmInstance(instance);
+                        // Copy over minor change data to the instance; we don't know
+                        // exactly which minor field changed, so just copy them all.
+                        newInstance.mVibrate = alarm.vibrate;
+                        newInstance.mRingtone = alarm.alert;
+                        newInstance.mLabel = alarm.label == null ? "" : alarm.label;
+                        newInstance.mIncreasingVolume = alarm.increasingVolume;
+                        // Since we copied the mId of the old instance and the mId is used
+                        // as the primary key in the AlarmInstance table, this will replace
+                        // the existing instance.
+                        AlarmInstance.updateInstance(cr, newInstance);
+                        // Update the notification for this instance.
+                        AlarmNotifications.updateNotification(mAppContext, newInstance);
+                    }
+                    return;
                 }
-                return;
+                // Otherwise, this is a major update and we're going to re-create the alarm
+                AlarmStateManager.deleteAllInstances(mAppContext, alarm.id);
+
+                final AlarmInstance finalInstance = alarm.enabled ? setupAlarmInstance(alarm) : null;
+
+                handler.post(() -> {
+                    if (popToast && finalInstance != null) {
+                        AlarmUtils.popAlarmSetSnackbar(
+                                mSnackbarAnchor, finalInstance.getAlarmTime().getTimeInMillis());
+                    }
+                });
             }
-            // Otherwise, this is a major update and we're going to re-create the alarm
-            AlarmStateManager.deleteAllInstances(mAppContext, alarm.id);
-
-            final AlarmInstance finalInstance = alarm.enabled ? setupAlarmInstance(alarm) : null;
-
-            handler.post(() -> {
-                if (popToast && finalInstance != null) {
-                    AlarmUtils.popAlarmSetSnackbar(
-                            mSnackbarAnchor, finalInstance.getAlarmTime().getTimeInMillis());
-                }
-            });
         });
     }
 
@@ -158,23 +160,24 @@ public final class AlarmUpdateHandler {
      * @param alarm The alarm to be deleted.
      */
     public void asyncDeleteAlarm(final Alarm alarm) {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
         Handler handler = new Handler(Looper.getMainLooper());
-        executor.execute(() -> {
-            // Activity may be closed at this point , make sure data is still valid
-            if (alarm == null) {
-                // Nothing to do here, just return.
-                return;
-            }
-            AlarmStateManager.deleteAllInstances(mAppContext, alarm.id);
-            final boolean deleted = Alarm.deleteAlarm(mAppContext.getContentResolver(), alarm.id);
-
-            handler.post(() -> {
-                if (deleted) {
-                    mDeletedAlarm = alarm;
-                    showUndoBar();
+        AsyncHandler.post(() -> {
+            synchronized (AlarmStateManager.class) {
+                // Activity may be closed at this point , make sure data is still valid
+                if (alarm == null) {
+                    // Nothing to do here, just return.
+                    return;
                 }
-            });
+                AlarmStateManager.deleteAllInstances(mAppContext, alarm.id);
+                final boolean deleted = Alarm.deleteAlarm(mAppContext.getContentResolver(), alarm.id);
+
+                handler.post(() -> {
+                    if (deleted) {
+                        mDeletedAlarm = alarm;
+                        showUndoBar();
+                    }
+                });
+            }
         });
     }
 
@@ -212,6 +215,10 @@ public final class AlarmUpdateHandler {
     private AlarmInstance setupAlarmInstance(Alarm alarm) {
         final ContentResolver cr = mAppContext.getContentResolver();
         AlarmInstance newInstance = alarm.createInstanceAfter(Calendar.getInstance());
+        if (newInstance == null) {
+            AlarmStateManager.updateNextAlarm(mAppContext);
+            return null;
+        }
         newInstance = AlarmInstance.addInstance(cr, newInstance);
         // Register instance to state manager
         AlarmStateManager.registerInstance(mAppContext, newInstance, true);

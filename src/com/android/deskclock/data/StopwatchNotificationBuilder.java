@@ -102,8 +102,10 @@ class StopwatchNotificationBuilder {
                 text = null;
             }
 
-            elapsed = TimeDifference.forStopwatch(Instant.ofEpochMilli(base),
-                    TimeDifference.FORMAT_CHRONOMETER);
+            if (android.os.Build.VERSION.SDK_INT >= 37) {
+                elapsed = TimeDifference.forStopwatch(Instant.ofEpochMilli(base),
+                        TimeDifference.FORMAT_CHRONOMETER);
+            } else elapsed = null;
         } else {
             // Left button: Start
             final Intent start = new Intent(context, StopwatchService.class)
@@ -125,15 +127,18 @@ class StopwatchNotificationBuilder {
             actions.add(new Action.Builder(null, title2, intent2).build());
 
             // A paused stopwatch reports the frozen time rather than counting up.
-            elapsed = TimeDifference.forPausedStopwatch(Duration.ofMillis(totalTime),
-                    TimeDifference.FORMAT_CHRONOMETER);
+            if (android.os.Build.VERSION.SDK_INT >= 37) {
+                elapsed = TimeDifference.forPausedStopwatch(Duration.ofMillis(totalTime),
+                        TimeDifference.FORMAT_CHRONOMETER);
+            } else elapsed = null;
             text = null;
         }
 
-        final MetricStyle notificationStyle = new MetricStyle()
-                .addMetric(new Metric(
-                        elapsed,
-                        text != null ? text : res.getText(R.string.menu_stopwatch)));
+        final MetricStyle notificationStyle;
+        if (android.os.Build.VERSION.SDK_INT >= 37) {
+            notificationStyle = new MetricStyle().addMetric(new Metric(
+                    elapsed, text != null ? text : res.getText(R.string.menu_stopwatch)));
+        } else notificationStyle = null;
 
         final Builder notification = new NotificationCompat.Builder(
                 context, STOPWATCH_NOTIFICATION_CHANNEL_ID)
@@ -157,6 +162,11 @@ class StopwatchNotificationBuilder {
             notification.addAction(action);
         }
 
+        if (android.os.Build.VERSION.SDK_INT < 37) {
+            String duration = android.text.format.DateUtils.formatElapsedTime(Math.max(0, totalTime / 1000));
+            notification.setStyle(null).setContentText(text == null ? duration : duration + " · " + text);
+            if (running) notification.setWhen(base).setShowWhen(true).setUsesChronometer(true);
+        }
         NotificationUtils.createChannel(context, STOPWATCH_NOTIFICATION_CHANNEL_ID);
         return notification.build();
     }

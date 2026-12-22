@@ -74,12 +74,15 @@ public abstract class AlarmItemViewHolder extends ItemAdapter.ItemViewHolder<Ala
         daysOfWeek = itemView.findViewById(R.id.days_of_week);
         preemptiveDismissButton = itemView.findViewById(R.id.preemptive_dismiss_button);
         ellipsizeLayout  = itemView.findViewById(R.id.ellipse_layout);
-        preemptiveDismissButton.setOnClickListener(v -> {
-            final AlarmInstance alarmInstance = getItemHolder().getAlarmInstance();
-            if (alarmInstance != null) {
-                getItemHolder().getAlarmTimeClickHandler().dismissAlarmInstance(alarmInstance);
-            }
-        });
+        // Only the detailed editor has an action for dismissing the next occurrence.
+        if (preemptiveDismissButton != null) {
+            preemptiveDismissButton.setOnClickListener(v -> {
+                final AlarmInstance alarmInstance = getItemHolder().getAlarmInstance();
+                if (alarmInstance != null) {
+                    getItemHolder().getAlarmTimeClickHandler().dismissAlarmInstance(alarmInstance);
+                }
+            });
+        }
         onOff.setOnCheckedChangeListener((compoundButton, checked) ->
                 getItemHolder().getAlarmTimeClickHandler().setAlarmEnabled(
                         getItemHolder().item, checked));
@@ -109,6 +112,7 @@ public abstract class AlarmItemViewHolder extends ItemAdapter.ItemViewHolder<Ala
 
     protected void bindPreemptiveDismissButton(Context context, Alarm alarm,
             AlarmInstance alarmInstance) {
+        if (preemptiveDismissButton == null) return;
         final boolean canBind = alarm.canPreemptivelyDismiss() && alarmInstance != null;
         if (canBind) {
             preemptiveDismissButton.setVisibility(View.VISIBLE);
@@ -129,10 +133,18 @@ public abstract class AlarmItemViewHolder extends ItemAdapter.ItemViewHolder<Ala
         if (alarm.daysOfWeek.isRepeating()) {
             final Weekdays.Order weekdayOrder = DataModel.getDataModel().getWeekdayOrder();
             final String daysOfWeekText = alarm.daysOfWeek.toString(context, weekdayOrder);
-            daysOfWeek.setText(daysOfWeekText);
-
+            boolean pending = alarm.enabled && (alarm.daysOfWeek.isChinaWorkdays()
+                    || alarm.daysOfWeek.isChinaHolidays())
+                    && alarm.getNextAlarmTime(Calendar.getInstance()) == null;
             final String string = alarm.daysOfWeek.toAccessibilityString(context, weekdayOrder);
-            daysOfWeek.setContentDescription(string);
+            if (pending) {
+                final String pendingText = context.getString(R.string.holiday_schedule_pending);
+                daysOfWeek.setText(daysOfWeekText + "\n" + pendingText);
+                daysOfWeek.setContentDescription(string + " " + pendingText);
+            } else {
+                daysOfWeek.setText(daysOfWeekText);
+                daysOfWeek.setContentDescription(string);
+            }
         } else {
             final String labelText = Alarm.isTomorrow(alarm, Calendar.getInstance()) ?
                     context.getString(R.string.alarm_tomorrow) :

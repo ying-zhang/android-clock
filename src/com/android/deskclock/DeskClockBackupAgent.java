@@ -115,6 +115,7 @@ public class DeskClockBackupAgent extends BackupAgent {
 
         LOGGER.i("processRestoredData() started");
 
+        synchronized (AlarmStateManager.class) {
         // Now that alarms have been restored, schedule new instances in AlarmManager.
         final ContentResolver contentResolver = context.getContentResolver();
         final List<Alarm> alarms = Alarm.getAlarms(contentResolver, null);
@@ -128,6 +129,7 @@ public class DeskClockBackupAgent extends BackupAgent {
             if (alarm.enabled) {
                 // Create the next alarm instance to schedule.
                 AlarmInstance alarmInstance = alarm.createInstanceAfter(now);
+                if (alarmInstance == null) continue;
 
                 // Add the next alarm instance to the database.
                 alarmInstance = AlarmInstance.addInstance(contentResolver, alarmInstance);
@@ -143,5 +145,6 @@ public class DeskClockBackupAgent extends BackupAgent {
 
         LOGGER.i("processRestoredData() completed");
         return true;
+        }
     }
 }

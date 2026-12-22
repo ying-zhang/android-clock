@@ -23,6 +23,15 @@
         app:iconSpaceReserved="false">
 
         <ListPreference
+            android:key="theme_mode"
+            android:defaultValue="system"
+            android:title="@string/theme_mode_title"
+            android:dialogTitle="@string/theme_mode_title"
+            android:entries="@array/theme_mode_entries"
+            android:entryValues="@array/theme_mode_values"
+            app:iconSpaceReserved="false" />
+
+        <ListPreference
             android:defaultValue="@string/default_clock_style"
             android:dialogTitle="@string/clock_style"
             android:entries="@array/clock_style_entries"
@@ -178,8 +187,8 @@
             app:iconSpaceReserved="false"  />
 
         <SwitchPreferenceCompat
-            android:defaultValue="true"
-            android:key="timer_round_to_minute"
+            android:defaultValue="false"
+            android:key="timer_round_to_minute_opt_in"
             android:summary="@string/timer_round_to_minute_summary"
             android:title="@string/timer_round_to_minute"
             app:iconSpaceReserved="false" />

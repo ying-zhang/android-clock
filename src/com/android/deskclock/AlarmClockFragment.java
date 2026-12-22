@@ -88,6 +88,22 @@ public final class AlarmClockFragment extends DeskClockFragment implements
 
     // Updates "Today/Tomorrow" in the UI when midnight passes.
     private final Runnable mMidnightUpdater = new MidnightRunnable();
+    private final Runnable mAlarmCardUpdater = new Runnable() {
+        @Override
+        public void run() {
+            if (mRecyclerView == null) return;
+            if (isTabSelected()) {
+                for (int i = 0; i < mRecyclerView.getChildCount(); i++) {
+                    RecyclerView.ViewHolder holder = mRecyclerView.getChildViewHolder(
+                            mRecyclerView.getChildAt(i));
+                    if (holder instanceof CollapsedAlarmViewHolder) {
+                        ((CollapsedAlarmViewHolder) holder).refreshTimeDependentViews();
+                    }
+                }
+            }
+            mRecyclerView.postDelayed(this, 1000L);
+        }
+    };
 
     // Views
     private ViewGroup mMainLayout;
@@ -105,8 +121,11 @@ public final class AlarmClockFragment extends DeskClockFragment implements
     private AlarmTimeClickHandler mAlarmTimeClickHandler;
     private LinearLayoutManager mLayoutManager;
     private Alarm mEditorDraft;
+    private Alarm mEditorOriginal;
     private boolean mEditorIsNew;
     private AlertDialog mEditorDialog;
+    private AlertDialog mRepeatDialog;
+    private boolean mEditorShowCustomDays;
     private NumberPicker mEditorHour;
     private NumberPicker mEditorMinute;
     private EditText mEditorLabel;
@@ -116,6 +135,13 @@ public final class AlarmClockFragment extends DeskClockFragment implements
     private LinearLayout mEditorCustomDays;
     private MaterialSwitch mEditorEnabled;
 
+    private final Runnable mHolidayDataUpdater = () -> {
+        updateAlarmDateSummary();
+        if (mRecyclerView != null) {
+            mRecyclerView.invalidate();
+            mItemAdapter.notifyDataSetChanged();
+        }
+    };
     private static final int REQUEST_ALARM_RINGTONE = 42;
 
     /**
@@ -128,6 +154,12 @@ public final class AlarmClockFragment extends DeskClockFragment implements
     @Override
     public void onCreate(Bundle savedState) {
         super.onCreate(savedState);
+        if (savedState != null) {
+            mEditorDraft = savedState.getParcelable("editor.draft");
+            mEditorOriginal = savedState.getParcelable("editor.original");
+            mEditorIsNew = savedState.getBoolean("editor.new");
+            mEditorShowCustomDays = savedState.getBoolean("editor.customDays");
+        }
         mCursorLoader = (CursorLoader) LoaderManager.getInstance(this).initLoader(0, null, this);
     }
 
@@ -176,10 +208,15 @@ public final class AlarmClockFragment extends DeskClockFragment implements
     @Override
     public void onResume() {
         super.onResume();
+        org.lineageos.china.ChinaHolidaySync.start(requireContext());
+        org.lineageos.china.ChinaHolidaySync.addListener(mHolidayDataUpdater);
 
         // Schedule a runnable to update the "Today/Tomorrow" values displayed for non-repeating
         // alarms when midnight passes.
         UiDataModel.getUiDataModel().addMidnightCallback(mMidnightUpdater);
+        mRecyclerView.removeCallbacks(mAlarmCardUpdater);
+        mRecyclerView.post(mAlarmCardUpdater);
+        if (mEditorDraft != null && mEditorDialog == null) buildAlarmEditor();
 
         // Check if another app asked us to create a blank new alarm.
         final Activity activity = getActivity();
@@ -222,6 +259,8 @@ public final class AlarmClockFragment extends DeskClockFragment implements
     public void onPause() {
         super.onPause();
         UiDataModel.getUiDataModel().removePeriodicCallback(mMidnightUpdater);
+        org.lineageos.china.ChinaHolidaySync.removeListener(mHolidayDataUpdater);
+        if (mRecyclerView != null) mRecyclerView.removeCallbacks(mAlarmCardUpdater);
 
         // When the user places the app in the background by pressing "home",
         // dismiss the toast bar. However, since there is no way to determine if
@@ -243,6 +282,26 @@ public final class AlarmClockFragment extends DeskClockFragment implements
     public void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
         mAlarmTimeClickHandler.saveInstance(outState);
+        captureAlarmEditor();
+        outState.putParcelable("editor.draft", mEditorDraft);
+        outState.putParcelable("editor.original", mEditorOriginal);
+        outState.putBoolean("editor.new", mEditorIsNew);
+        outState.putBoolean("editor.customDays", mEditorShowCustomDays);
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (mRecyclerView != null) mRecyclerView.removeCallbacks(mAlarmCardUpdater);
+        captureAlarmEditor();
+        if (mRepeatDialog != null) mRepeatDialog.dismiss();
+        mRepeatDialog = null;
+        if (mEditorDialog != null) {
+            mEditorDialog.setOnDismissListener(null);
+            mEditorDialog.dismiss();
+        }
+        clearEditorViews();
+        super.onDestroyView();
+        mRecyclerView = null;
     }
 
     @Override
@@ -285,7 +344,7 @@ public final class AlarmClockFragment extends DeskClockFragment implements
      *                    updates
      */
     private void setAdapterItems(final List<AlarmItemHolder> items, final long updateToken) {
-        if (updateToken < mCurrentUpdateToken) {
+        if (mRecyclerView == null || updateToken < mCurrentUpdateToken) {
             LogUtils.v("Ignoring adapter update: %d < %d", updateToken, mCurrentUpdateToken);
             return;
         }
@@ -402,10 +461,21 @@ public final class AlarmClockFragment extends DeskClockFragment implements
 
     private void showAlarmEditor(Alarm source, boolean isNew) {
         if (!isAdded()) return;
-        final Context context = requireContext();
+        if (mEditorDialog != null) {
+            mEditorDialog.setOnDismissListener(null);
+            mEditorDialog.dismiss();
+            clearAlarmEditor();
+        }
+        mEditorOriginal = copyAlarm(source);
         mEditorDraft = copyAlarm(source);
         mEditorIsNew = isNew;
+        mEditorShowCustomDays = isCustomRepeat();
+        buildAlarmEditor();
+    }
 
+    private void buildAlarmEditor() {
+        final Context context = requireContext();
+        final boolean isNew = mEditorIsNew;
         final LinearLayout page = new LinearLayout(context);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(20), dp(12), dp(20), dp(20));
@@ -420,9 +490,18 @@ public final class AlarmClockFragment extends DeskClockFragment implements
         title.setGravity(Gravity.CENTER);
         final TextView save = editorTextButton(context,
                 isNew ? R.string.alarm_add : R.string.save_alarm);
-        header.addView(new View(context), new LinearLayout.LayoutParams(dp(52), dp(52)));
+        header.addView(new View(context), new LinearLayout.LayoutParams(dp(88), dp(52)));
         header.addView(title, new LinearLayout.LayoutParams(0, dp(52), 1));
         page.addView(header);
+
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(page, (v, insets) -> {
+            androidx.core.graphics.Insets bars = insets.getInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                            | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(dp(20) + bars.left, dp(12) + bars.top,
+                    dp(20) + bars.right, dp(20) + bars.bottom);
+            return insets;
+        });
 
         final android.widget.ScrollView scroll = new android.widget.ScrollView(context);
         scroll.setFillViewport(true);
@@ -495,12 +574,13 @@ public final class AlarmClockFragment extends DeskClockFragment implements
         updateRepeatSummary();
 
         mEditorCustomDays = new LinearLayout(context);
+        mEditorCustomDays.setOrientation(LinearLayout.VERTICAL);
         mEditorCustomDays.setGravity(Gravity.CENTER);
         mEditorCustomDays.setPadding(dp(4), dp(4), dp(4), dp(4));
-        mEditorCustomDays.setVisibility(isCustomRepeat() ? View.VISIBLE : View.GONE);
+        mEditorCustomDays.setVisibility(mEditorShowCustomDays ? View.VISIBLE : View.GONE);
         buildCustomDayButtons(context);
         settings.addView(mEditorCustomDays, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         mEditorRingtoneSummary = new TextView(context);
         updateRingtoneSummary();
@@ -530,7 +610,9 @@ public final class AlarmClockFragment extends DeskClockFragment implements
 
         mEditorDialog = new AlertDialog.Builder(context).setView(page).create();
         mEditorDialog.setCanceledOnTouchOutside(false);
-        mEditorDialog.setOnDismissListener(dialog -> clearAlarmEditor());
+        mEditorDialog.setOnDismissListener(dialog -> {
+            if (dialog == mEditorDialog) clearAlarmEditor();
+        });
         mEditorDialog.show();
         final Window window = mEditorDialog.getWindow();
         if (window != null) {
@@ -538,6 +620,7 @@ public final class AlarmClockFragment extends DeskClockFragment implements
             window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
                     WindowManager.LayoutParams.MATCH_PARENT);
         }
+        androidx.core.view.ViewCompat.requestApplyInsets(page);
     }
 
     private Alarm copyAlarm(Alarm source) {
@@ -546,7 +629,7 @@ public final class AlarmClockFragment extends DeskClockFragment implements
         copy.enabled = source.enabled;
         copy.daysOfWeek = source.daysOfWeek;
         copy.vibrate = source.vibrate;
-        copy.label = source.label;
+        copy.label = source.label == null ? "" : source.label;
         copy.alert = source.alert;
         copy.deleteAfterUse = source.deleteAfterUse;
         copy.increasingVolume = source.increasingVolume;
@@ -660,9 +743,10 @@ public final class AlarmClockFragment extends DeskClockFragment implements
                 : mEditorDraft.daysOfWeek.getBits() == 0 ? 0
                 : mEditorDraft.daysOfWeek.getBits() == 0x7f ? 1
                 : 4;
-        new AlertDialog.Builder(requireContext())
+        mRepeatDialog = new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.repeat)
                 .setSingleChoiceItems(options, selected, (dialog, which) -> {
+                    mEditorShowCustomDays = which == 4;
                     switch (which) {
                         case 0:
                             mEditorDraft.daysOfWeek = Weekdays.NONE;
@@ -708,33 +792,6 @@ public final class AlarmClockFragment extends DeskClockFragment implements
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
-    private void showCustomDays() {
-        final List<Integer> days = com.android.deskclock.data.DataModel.getDataModel()
-                .getWeekdayOrder().getCalendarDays();
-        final String[] labels = new String[days.size()];
-        final boolean[] checked = new boolean[days.size()];
-        for (int i = 0; i < days.size(); i++) {
-            labels[i] = UiDataModel.getUiDataModel().getLongWeekday(days.get(i));
-            checked[i] = !mEditorDraft.daysOfWeek.isChinaWorkdays()
-                    && mEditorDraft.daysOfWeek.isBitOn(days.get(i));
-        }
-        new AlertDialog.Builder(requireContext())
-                .setTitle(R.string.custom_days)
-                .setMultiChoiceItems(labels, checked,
-                        (dialog, which, isChecked) -> checked[which] = isChecked)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.done, (dialog, which) -> {
-                    int[] selectedDays = new int[days.size()];
-                    int count = 0;
-                    for (int i = 0; i < days.size(); i++) {
-                        if (checked[i]) selectedDays[count++] = days.get(i);
-                    }
-                    mEditorDraft.daysOfWeek = Weekdays.fromCalendarDays(
-                            java.util.Arrays.copyOf(selectedDays, count));
-                    updateRepeatSummary();
-                }).show();
-    }
-
     private boolean isCustomRepeat() {
         return mEditorDraft != null && mEditorDraft.daysOfWeek.isRepeating()
                 && !mEditorDraft.daysOfWeek.isChinaWorkdays()
@@ -747,7 +804,16 @@ public final class AlarmClockFragment extends DeskClockFragment implements
         mEditorCustomDays.removeAllViews();
         final int[] days = {Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY,
                 Calendar.THURSDAY, Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY};
-        for (int day : days) {
+        LinearLayout row = null;
+        for (int i = 0; i < days.length; i++) {
+            final int day = days[i];
+            if (i % 4 == 0) {
+                row = new LinearLayout(context);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER);
+                mEditorCustomDays.addView(row, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
             final CheckBox button = new CheckBox(context);
             button.setText(UiDataModel.getUiDataModel().getShortWeekday(day));
             button.setTextSize(12);
@@ -755,6 +821,8 @@ public final class AlarmClockFragment extends DeskClockFragment implements
             button.setButtonDrawable(null);
             button.setBackgroundResource(R.drawable.toggle_circle);
             button.setPadding(0, 0, 0, 0);
+            button.setMinWidth(dp(48));
+            button.setMinHeight(dp(48));
             button.setChecked(mEditorDraft.daysOfWeek.isBitOn(day));
             updateCustomDayButtonAppearance(button, context);
             button.setOnClickListener(v -> {
@@ -763,13 +831,14 @@ public final class AlarmClockFragment extends DeskClockFragment implements
                 updateCustomDayButtonAppearance(button, context);
                 updateRepeatSummary();
             });
-            mEditorCustomDays.addView(button, new LinearLayout.LayoutParams(0, dp(48), 1));
+            // Four buttons per row keep every target at least 48dp wide on narrow phones.
+            row.addView(button, new LinearLayout.LayoutParams(0, dp(48), 1));
         }
     }
 
     private void updateCustomDayButtonAppearance(CheckBox button, Context context) {
         button.setTextColor(ThemeUtils.resolveColor(context, button.isChecked()
-                ? android.R.attr.windowBackground : R.attr.colorOnSurface));
+                ? com.google.android.material.R.attr.colorOnPrimary : R.attr.colorOnSurface));
     }
 
     private void selectAlarmRingtone() {
@@ -787,20 +856,47 @@ public final class AlarmClockFragment extends DeskClockFragment implements
 
     private void saveAlarmEditor() {
         if (mEditorDraft == null) return;
-        mEditorDraft.hour = mEditorHour.getValue();
-        mEditorDraft.minutes = mEditorMinute.getValue();
-        mEditorDraft.enabled = mEditorEnabled.isChecked();
-        mEditorDraft.label = mEditorLabel.getText().toString().trim();
+        captureAlarmEditor();
         if (mEditorIsNew) {
             mAlarmUpdateHandler.asyncAddAlarm(mEditorDraft);
         } else {
-            mAlarmUpdateHandler.asyncUpdateAlarm(mEditorDraft, true, false);
+            // Preserve pending snoozes when only label, sound or vibration changed.
+            final boolean scheduleChanged = mEditorDraft.hour != mEditorOriginal.hour
+                    || mEditorDraft.minutes != mEditorOriginal.minutes
+                    || mEditorDraft.enabled != mEditorOriginal.enabled
+                    || !mEditorDraft.daysOfWeek.equals(mEditorOriginal.daysOfWeek);
+            final boolean detailsChanged = !java.util.Objects.equals(mEditorDraft.label,
+                    mEditorOriginal.label)
+                    || !java.util.Objects.equals(mEditorDraft.alert, mEditorOriginal.alert)
+                    || mEditorDraft.vibrate != mEditorOriginal.vibrate
+                    || mEditorDraft.increasingVolume != mEditorOriginal.increasingVolume;
+            if (scheduleChanged || detailsChanged) {
+                mAlarmUpdateHandler.asyncUpdateAlarm(mEditorDraft, scheduleChanged, !scheduleChanged);
+            }
         }
         mEditorDialog.dismiss();
     }
 
+    private void captureAlarmEditor() {
+        if (mEditorDraft == null || mEditorHour == null) return;
+        mEditorHour.clearFocus();
+        mEditorMinute.clearFocus();
+        mEditorDraft.hour = mEditorHour.getValue();
+        mEditorDraft.minutes = mEditorMinute.getValue();
+        mEditorDraft.enabled = mEditorEnabled.isChecked();
+        mEditorDraft.label = mEditorLabel.getText().toString();
+    }
+
     private void clearAlarmEditor() {
+        mEditorOriginal = null;
         mEditorDraft = null;
+        if (mRepeatDialog != null) mRepeatDialog.dismiss();
+        mRepeatDialog = null;
+        clearEditorViews();
+    }
+
+    private void clearEditorViews() {
+        mEditorCustomDays = null;
         mEditorDialog = null;
         mEditorHour = null;
         mEditorMinute = null;
@@ -818,6 +914,10 @@ public final class AlarmClockFragment extends DeskClockFragment implements
         mEditorDraft.minutes = mEditorMinute.getValue();
         final Calendar now = Calendar.getInstance();
         final Calendar next = mEditorDraft.getNextAlarmTime(now);
+        if (next == null) {
+            mEditorDateSummary.setText(R.string.holiday_schedule_pending);
+            return;
+        }
         String dayText;
         if (sameDate(now, next)) {
             dayText = getString(R.string.alarm_next_ring_today);

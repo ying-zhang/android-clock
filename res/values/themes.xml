@@ -17,7 +17,7 @@
 
 <resources>
 
-    <style name="Theme.DeskClock" parent="Theme.Material3Expressive.DynamicColors.Dark.NoActionBar">
+    <style name="Theme.DeskClock" parent="Theme.Material3Expressive.DynamicColors.DayNight.NoActionBar">
         <item name="android:colorBackgroundFloating">?attr/colorBackgroundFloating</item>
         <item name="android:navigationBarColor">?attr/colorSurfaceVariant</item>
         <item name="popupMenuBackground">@drawable/popup_background</item>
@@ -41,11 +41,12 @@
     </style>
 
     <style name="Theme.DeskClock.Settings">
-        <item name="colorPrimary">?attr/colorSurface</item>
         <item name="elevationOverlayColor">?attr/colorPrimary</item>
         <item name="colorControlActivated">?attr/colorAccent</item>
         <item name="android:dropDownSpinnerStyle">@style/DeskClock.Settings.DropDownSpinnerStyle</item>
     </style>
+
+    <style name="Theme.DeskClock.Screensaver" parent="Theme.Material3Expressive.DynamicColors.Dark.NoActionBar" />
 
     <style name="Theme.DeskClock.CitySelection">
         <!-- Attributes from androidx.appcompat.appcompat -->

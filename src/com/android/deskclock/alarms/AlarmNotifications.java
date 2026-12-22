@@ -302,7 +302,7 @@ public final class AlarmNotifications {
                 context, ALARM_MISSED_NOTIFICATION_CHANNEL_ID)
                         .setShowWhen(false)
                         .setContentTitle(context.getString(R.string.alarm_missed_title))
-                        .setContentText(instance.mLabel.isEmpty() ? alarmTime :
+                        .setContentText(android.text.TextUtils.isEmpty(instance.mLabel) ? alarmTime :
                                 context.getString(R.string.alarm_missed_text, alarmTime, label))
                         .setColor(ThemeUtils.resolveColor(context, R.attr.colorSurface))
                         .setSortKey(createSortKey(instance))

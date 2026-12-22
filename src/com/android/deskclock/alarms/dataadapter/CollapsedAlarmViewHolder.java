@@ -18,6 +18,8 @@ package com.android.deskclock.alarms.dataadapter;
 
 import android.animation.Animator;
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -28,6 +30,9 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.android.deskclock.ItemAdapter;
 import com.android.deskclock.R;
+import com.android.deskclock.ThemeUtils;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.android.deskclock.provider.Alarm;
 import com.android.deskclock.provider.AlarmInstance;
 
@@ -38,6 +43,8 @@ public final class CollapsedAlarmViewHolder extends AlarmItemViewHolder {
 
     public static final int VIEW_TYPE = R.layout.alarm_time_collapsed;
 
+    private int backgroundResource;
+    private int urgencyLevel = -1;
     private final ImageView dayNight;
     private final TextView delete;
     private final TextView label;
@@ -65,27 +72,71 @@ public final class CollapsedAlarmViewHolder extends AlarmItemViewHolder {
         label.setText(alarmLabel);
         label.setVisibility(alarmLabel.isEmpty() ? View.GONE : View.VISIBLE);
         bindRepeatText(context, alarm);
-        bindPreemptiveDismissButton(context, alarm, itemHolder.getAlarmInstance());
 
         final boolean daytime = alarm.hour >= 6 && alarm.hour < 18;
         dayNight.setImageResource(daytime ? R.drawable.zone_day : R.drawable.zone_night);
         dayNight.setContentDescription(context.getString(daytime
                 ? R.string.alarm_daytime : R.string.alarm_nighttime));
-        bindSoonBackground(alarm);
+        refreshTimeDependentViews();
     }
 
-    private void bindSoonBackground(Alarm alarm) {
+    /** Refresh decoration without rebinding switches or changing alarm scheduling. */
+    public void refreshTimeDependentViews() {
+        final Alarm alarm = getItemHolder().item;
         if (!alarm.enabled) {
-            itemView.setBackgroundResource(R.drawable.alarm_background);
+            setBackground(R.drawable.alarm_background, 0);
             return;
         }
-        final Calendar nextAlarm = alarm.getNextAlarmTime(Calendar.getInstance());
-        final long remaining = nextAlarm.getTimeInMillis() - System.currentTimeMillis();
-        final int background = remaining > 0 && remaining <= 60 * 1000L
-                ? R.drawable.alarm_background_urgent
-                : remaining > 0 && remaining <= 60 * 60 * 1000L
-                        ? R.drawable.alarm_background_soon : R.drawable.alarm_background;
-        itemView.setBackgroundResource(background);
+        final AlarmInstance instance = getItemHolder().getAlarmInstance();
+        final Calendar nextAlarm = instance != null ? instance.getAlarmTime()
+                : alarm.getNextAlarmTime(Calendar.getInstance());
+        final long remaining = nextAlarm == null ? -1
+                : nextAlarm.getTimeInMillis() - System.currentTimeMillis();
+        final int urgency = remaining > 0 && remaining <= 60 * 1000L ? 2
+                : remaining > 0 && remaining <= 60 * 60 * 1000L ? 1 : 0;
+        final int background = alarm.hour >= 6 && alarm.hour < 18 ? R.drawable.alarm_background_day
+                        : R.drawable.alarm_background_night;
+        setBackground(background, urgency);
+    }
+
+    private void setBackground(int resource, int urgency) {
+        if (backgroundResource == resource && urgencyLevel == urgency) return;
+        backgroundResource = resource;
+        urgencyLevel = urgency;
+        Context context = itemView.getContext();
+        GradientDrawable card = (GradientDrawable) context.getDrawable(resource).mutate();
+        // Keep daytime/nighttime fills stable; proximity changes only the outline.
+        if (urgency != 0) {
+            int width = Math.round((urgency == 2 ? 3 : 2)
+                    * context.getResources().getDisplayMetrics().density);
+            card.setStroke(width, context.getColor(urgency == 2
+                    ? R.color.alarm_card_urgent_outline : R.color.alarm_card_soon_outline));
+        }
+        itemView.setBackground(card);
+        int foreground;
+        int background;
+        if (resource == R.drawable.alarm_background_day) {
+            foreground = context.getColor(R.color.alarm_on_day_card);
+            background = context.getColor(R.color.alarm_day_card);
+        } else if (resource == R.drawable.alarm_background_night) {
+            foreground = context.getColor(R.color.alarm_on_night_card);
+            background = context.getColor(R.color.alarm_night_card);
+        } else {
+            foreground = ThemeUtils.resolveColor(context, R.attr.colorOnSurfaceVariant);
+            background = ThemeUtils.resolveColor(context, R.attr.colorSurfaceVariant);
+        }
+        clock.setTextColor(foreground);
+        label.setTextColor(foreground);
+        daysOfWeek.setTextColor(foreground);
+        dayNight.setImageTintList(ColorStateList.valueOf(foreground));
+        ((MaterialButton) delete).setIconTint(ColorStateList.valueOf(foreground));
+        // Pair switch colors with the actual card fill.
+        MaterialSwitch toggle = (MaterialSwitch) onOff;
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        toggle.setTrackTintList(new ColorStateList(states, new int[] {foreground, background}));
+        toggle.setTrackDecorationTintList(ColorStateList.valueOf(foreground));
+        toggle.setThumbTintList(new ColorStateList(states, new int[] {background, foreground}));
+        toggle.setThumbIconTintList(new ColorStateList(states, new int[] {foreground, background}));
     }
 
     @Override

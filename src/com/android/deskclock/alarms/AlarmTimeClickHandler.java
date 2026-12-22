@@ -123,7 +123,7 @@ public final class AlarmTimeClickHandler {
 
         // if the change altered the next scheduled alarm time, tell the user
         final Calendar newNextAlarmTime = alarm.getNextAlarmTime(now);
-        final boolean popupToast = !oldNextAlarmTime.equals(newNextAlarmTime);
+        final boolean popupToast = !java.util.Objects.equals(oldNextAlarmTime, newNextAlarmTime);
         mAlarmUpdateHandler.asyncUpdateAlarm(alarm, popupToast, false);
     }
 

@@ -127,7 +127,7 @@ public final class Alarm implements Parcelable, ClockContract.AlarmsColumns {
         values.put(MINUTES, alarm.minutes);
         values.put(DAYS_OF_WEEK, alarm.daysOfWeek.getBits());
         values.put(VIBRATE, alarm.vibrate ? 1 : 0);
-        values.put(LABEL, alarm.label);
+        values.put(LABEL, alarm.label == null ? "" : alarm.label);
         values.put(DELETE_AFTER_USE, alarm.deleteAfterUse);
         values.put(INCREASING_VOLUME, alarm.increasingVolume ? 1 : 0);
         if (alarm.alert == null) {
@@ -340,7 +340,7 @@ public final class Alarm implements Parcelable, ClockContract.AlarmsColumns {
     }
 
     public String getLabelOrDefault(Context context) {
-        return label.isEmpty() ? context.getString(R.string.default_label) : label;
+        return android.text.TextUtils.isEmpty(label) ? context.getString(R.string.default_label) : label;
     }
 
     /**
@@ -348,7 +348,8 @@ public final class Alarm implements Parcelable, ClockContract.AlarmsColumns {
      * HIGH_NOTIFICATION, LOW_NOTIFICATION, and HIDE_NOTIFICATION.
      */
     public boolean canPreemptivelyDismiss() {
-        return instanceState == AlarmInstance.SNOOZE_STATE
+        return instanceState == AlarmInstance.SILENT_STATE
+                || instanceState == AlarmInstance.SNOOZE_STATE
                 || instanceState == AlarmInstance.HIGH_NOTIFICATION_STATE
                 || instanceState == AlarmInstance.LOW_NOTIFICATION_STATE
                 || instanceState == AlarmInstance.HIDE_NOTIFICATION_STATE;
@@ -373,9 +374,10 @@ public final class Alarm implements Parcelable, ClockContract.AlarmsColumns {
 
     public AlarmInstance createInstanceAfter(Calendar time) {
         Calendar nextInstanceTime = getNextAlarmTime(time);
+        if (nextInstanceTime == null) return null;
         AlarmInstance result = new AlarmInstance(nextInstanceTime, id);
         result.mVibrate = vibrate;
-        result.mLabel = label;
+        result.mLabel = label == null ? "" : label;
         result.mRingtone = alert;
         result.mIncreasingVolume = increasingVolume;
         return result;
@@ -422,6 +424,9 @@ public final class Alarm implements Parcelable, ClockContract.AlarmsColumns {
 
         // The day of the week might be invalid, so find next valid one
         final int addDays = daysOfWeek.getDistanceToNextDay(nextInstanceTime);
+        if (addDays < 0 && (daysOfWeek.isChinaWorkdays() || daysOfWeek.isChinaHolidays())) {
+            return null; // Enabled but waiting for a published annual schedule.
+        }
         if (addDays > 0) {
             nextInstanceTime.add(Calendar.DAY_OF_WEEK, addDays);
         }

@@ -36,12 +36,24 @@ public class DeskClockApplication extends Application {
 
         final Context applicationContext = getApplicationContext();
         final SharedPreferences prefs = getDefaultSharedPreferences(applicationContext);
+        ThemeUtils.applyThemeMode(prefs.getString(ThemeUtils.KEY_THEME_MODE, "system"));
 
         DataModel.getDataModel().init(applicationContext, prefs);
         UiDataModel.getUiDataModel().init(applicationContext, prefs);
         Controller.getController().setContext(applicationContext);
         Controller.getController().addEventTracker(new LogEventTracker(applicationContext));
         DynamicColors.applyToActivitiesIfAvailable(this);
+        org.lineageos.china.ChinaHolidaySync.setPublisher(done -> AsyncHandler.post(() -> {
+            try {
+                com.android.deskclock.alarms.AlarmStateManager.refreshHolidayAlarms(applicationContext);
+            } finally {
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(done);
+            }
+        }));
+        org.lineageos.china.ChinaHolidaySync.initialize(applicationContext);
+        org.lineageos.china.ChinaHolidaySync.start(applicationContext);
+        AsyncHandler.post(() -> com.android.deskclock.alarms.AlarmStateManager
+                .refreshHolidayAlarms(applicationContext));
     }
 
     /**

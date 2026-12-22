@@ -226,11 +226,16 @@ public class RingtonePickerActivity extends ToolbarBaseActivity
     }
 
     @Override
-    protected void onStop() {
-        if (isFinishing() && mReturnToAlarmEditor && mSelectedRingtoneUri != null) {
+    public void finish() {
+        if (mReturnToAlarmEditor && mSelectedRingtoneUri != null) {
             setResult(RESULT_OK, new Intent().setData(mSelectedRingtoneUri)
                     .addFlags(FLAG_GRANT_READ_URI_PERMISSION));
         }
+        super.finish();
+    }
+
+    @Override
+    protected void onStop() {
         if (!isChangingConfigurations()) {
             stopPlayingRingtone(getSelectedRingtoneHolder(), false);
         }

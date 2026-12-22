@@ -39,6 +39,7 @@ import java.util.Locale;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 /**
  * Exercise the user interface that adjusts the selected cities.
@@ -54,7 +55,7 @@ public class CitySelectionActivityTest {
 
     @Rule
     public ActivityTestRule<CitySelectionActivity> rule =
-            new ActivityTestRule<>(CitySelectionActivity.class, true);
+            new ActivityTestRule<>(CitySelectionActivity.class, true, false);
 
     @Before
     public void setUp() {
@@ -63,12 +64,14 @@ public class CitySelectionActivityTest {
         Runnable setUpRunnable = () -> {
             final City city = DataModel.getDataModel().getAllCities().get(0);
             DataModel.getDataModel().setSelectedCities(Collections.singletonList(city));
-            activity = rule.getActivity();
+        };
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(setUpRunnable);
+        activity = rule.launchActivity(null);
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             cities = activity.findViewById(R.id.cities_list);
             citiesAdapter = (ListAdapter) cities.getAdapter();
             searchView = activity.findViewById(R.id.menu_item_search);
-        };
-        InstrumentationRegistry.getInstrumentation().runOnMainSync(setUpRunnable);
+        });
     }
 
     @After
@@ -85,7 +88,7 @@ public class CitySelectionActivityTest {
             assertNotNull(searchView);
             assertNotNull(cities);
             assertNotNull(citiesAdapter);
-            assertEquals(340, citiesAdapter.getCount());
+            assertCollapsedGroups();
         };
         InstrumentationRegistry.getInstrumentation().runOnMainSync(testRunable);
     }
@@ -101,9 +104,46 @@ public class CitySelectionActivityTest {
 
             // Clear the filter query.
             searchView.setQuery("", true);
-            assertEquals(340, citiesAdapter.getCount());
+            assertCollapsedGroups();
         };
         InstrumentationRegistry.getInstrumentation().runOnMainSync(testRunable);
+    }
+
+    @Test
+    public void foldingKeepsFeaturedAndSelectedCities() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            int header = -1;
+            for (int i = 0; i < citiesAdapter.getCount(); i++) {
+                if (citiesAdapter.getItem(i) == Continent.ASIA) { header = i; break; }
+            }
+            assertTrue(header >= 0);
+            int collapsed = citiesAdapter.getCount();
+            android.view.View view = citiesAdapter.getView(header, null, cities);
+            cities.performItemClick(view, header, citiesAdapter.getItemId(header));
+            assertTrue(citiesAdapter.getCount() > collapsed);
+            cities.performItemClick(view, header, citiesAdapter.getItemId(header));
+            assertEquals(collapsed, citiesAdapter.getCount());
+            assertCollapsedGroups();
+        });
+    }
+
+    private void assertCollapsedGroups() {
+        java.util.Map<Continent, Integer> counts = new java.util.EnumMap<>(Continent.class);
+        java.util.Set<City> visible = new java.util.HashSet<>();
+        Continent group = null;
+        for (int i = 0; i < citiesAdapter.getCount(); i++) {
+            Object row = citiesAdapter.getItem(i);
+            if (row instanceof Continent) {
+                group = (Continent) row;
+                counts.put(group, 0);
+            } else if (row instanceof City) {
+                assertNotNull(group);
+                visible.add((City) row);
+                counts.put(group, counts.get(group) + 1);
+            }
+        }
+        for (Integer count : counts.values()) assertTrue(count >= 1 && count <= 6);
+        assertTrue(visible.containsAll(DataModel.getDataModel().getSelectedCities()));
     }
 
     private void assertItemContent(int index, String cityName) {

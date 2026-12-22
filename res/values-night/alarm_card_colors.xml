@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="alarm_day_card">#3D3424</color>
+    <color name="alarm_on_day_card">#FFF0D3</color>
+    <color name="alarm_night_card">#172A40</color>
+    <color name="alarm_on_night_card">#E3EEFF</color>
+    <color name="alarm_card_soon_outline">#FFBC66</color>
+    <color name="alarm_card_urgent_outline">#FF8A80</color>
+</resources>

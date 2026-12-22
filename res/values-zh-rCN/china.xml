@@ -26,7 +26,7 @@
     <string name="zone_night">夜间</string>
     <string name="timer_original_and_end">时长 %1$s  ·  %2$s</string>
     <string name="timer_round_to_minute">结束时间四舍五入</string>
-    <string name="timer_round_to_minute_summary">秒数为零时，按最近整分钟处理</string>
+    <string name="timer_round_to_minute_summary">默认关闭。开启后，秒数为零的倒计时会缩短或延长最多 30 秒，使结束时刻对齐最近的整分钟。</string>
     <string name="city_remove">删除%1$s时钟</string>
     <string name="world_yesterday">昨天</string>
     <string name="world_two_days_before">前天</string>
@@ -34,4 +34,5 @@
     <string name="zone_dst">夏令时</string>
     <string name="city_location">%1$s · %2$s</string>
     <string name="zone_with_dst">%1$s · %2$s</string>
+    <string name="holiday_schedule_pending">等待节假日数据，尚未安排响铃</string>
 </resources>

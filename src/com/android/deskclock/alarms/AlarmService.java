@@ -114,7 +114,7 @@ public class AlarmService extends Service {
     private void startAlarm(AlarmInstance instance) {
         LogUtils.v("AlarmService.start with instance: " + instance.mId);
         if (mCurrentAlarm != null) {
-            AlarmStateManager.setMissedState(this, mCurrentAlarm);
+            AlarmStateManager.markFiringAlarmMissed(this, mCurrentAlarm.mId);
             stopCurrentAlarm();
         }
 
@@ -166,12 +166,12 @@ public class AlarmService extends Service {
                     // Set the alarm state to snoozed.
                     // If this broadcast receiver is handling the snooze intent then AlarmActivity
                     // must not be showing, so always show snooze toast.
-                    AlarmStateManager.setSnoozeState(context, mCurrentAlarm, true /* showToast */);
+                    AlarmStateManager.handleFiringAlarmAction(context, mCurrentAlarm.mId, true, true);
                     Events.sendAlarmEvent(R.string.action_snooze, R.string.label_intent);
                     break;
                 case ALARM_DISMISS_ACTION:
                     // Set the alarm state to dismissed.
-                    AlarmStateManager.deleteInstanceAndUpdateParent(context, mCurrentAlarm);
+                    AlarmStateManager.handleFiringAlarmAction(context, mCurrentAlarm.mId, false, false);
                     Events.sendAlarmEvent(R.string.action_dismiss, R.string.label_intent);
                     break;
             }

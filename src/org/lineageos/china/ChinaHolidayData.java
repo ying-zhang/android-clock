@@ -6,9 +6,9 @@ package org.lineageos.china;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.Calendar;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Collections;
 
 public final class ChinaHolidayData {
     // Sparse JSON contract: these are the baseline rules for non-exception dates.
@@ -24,7 +24,18 @@ public final class ChinaHolidayData {
         }
         public String type() { return dayOff ? "holiday" : "makeup_workday"; }
     }
-    private static final Map<LocalDate, DayInfo> DAYS;
+    private static final class Snapshot {
+        final Map<LocalDate, DayInfo> days;
+        final java.util.Set<Integer> years;
+        Snapshot(Map<LocalDate, DayInfo> source) {
+            days = Collections.unmodifiableMap(new HashMap<>(source));
+            java.util.Set<Integer> covered = new java.util.HashSet<>();
+            for (LocalDate day : days.keySet()) covered.add(day.getYear());
+            years = Collections.unmodifiableSet(covered);
+        }
+    }
+    private static final Snapshot EMBEDDED;
+    private static volatile Snapshot data;
     static {
         Map<LocalDate, DayInfo> days = new HashMap<>();
         days.put(LocalDate.parse("2021-01-01"), new DayInfo("元旦", true));
@@ -279,15 +290,39 @@ public final class ChinaHolidayData {
         days.put(LocalDate.parse("2027-10-06"), new DayInfo("国庆节", true));
         days.put(LocalDate.parse("2027-10-07"), new DayInfo("国庆节", true));
         days.put(LocalDate.parse("2027-10-09"), new DayInfo("国庆节", false));
-        DAYS = Collections.unmodifiableMap(days);
+        EMBEDDED = new Snapshot(days);
+        data = EMBEDDED;
     }
     private ChinaHolidayData() {}
-    public static boolean covers(int year) { return year == 2021 || year == 2022 || year == 2023 || year == 2024 || year == 2025 || year == 2026 || year == 2027; }
-    public static String supportedYearsLabel() { return "2021–2027"; }
-    public static DayInfo get(LocalDate date) { return DAYS.get(date); }
+    public static boolean covers(int year) { return data.years.contains(year); }
+    /** Replace one year's network exceptions while retaining embedded data for other years. */
+    public static synchronized void replaceYear(int year, Map<LocalDate, DayInfo> updates) {
+        replaceYears(Collections.singletonMap(year, updates));
+    }
+    /** Publish a complete snapshot; readers never see a partially removed year. */
+    public static synchronized void replaceYears(Map<Integer, Map<LocalDate, DayInfo>> updates) {
+        Map<LocalDate, DayInfo> snapshot = new HashMap<>(data.days);
+        for (Map.Entry<Integer, Map<LocalDate, DayInfo>> entry : updates.entrySet()) {
+            int year = entry.getKey();
+            for (LocalDate day : entry.getValue().keySet()) {
+                if (day.getYear() != year) throw new IllegalArgumentException("Mismatched holiday year");
+            }
+            snapshot.keySet().removeIf(day -> day.getYear() == year);
+            snapshot.putAll(entry.getValue());
+        }
+        data = new Snapshot(snapshot);
+    }
+    /** Immutable maps used to compare incoming data and bind caches to packaged rules. */
+    static Map<LocalDate, DayInfo> embeddedDays() { return EMBEDDED.days; }
+    static Map<LocalDate, DayInfo> currentDays() { return data.days; }
+    public static DayInfo of(String name, boolean dayOff) { return new DayInfo(name, dayOff); }
+    public static DayInfo get(LocalDate date) { return data.days.get(date); }
     /** Ordinary dates use the same weekday/weekend baseline as the compact JSON API. */
     public static boolean isWorkday(LocalDate date) {
-        DayInfo info = get(date);
+        return isWorkday(date, data.days);
+    }
+    private static boolean isWorkday(LocalDate date, Map<LocalDate, DayInfo> snapshot) {
+        DayInfo info = snapshot.get(date);
         if (info != null) return !info.dayOff;
         int weekday = date.getDayOfWeek().getValue();
         for (int workingDay : WORKING_WEEKDAYS) {
@@ -306,12 +341,21 @@ public final class ChinaHolidayData {
     public static int distance(Calendar time, boolean previous) {
         return distance(time, previous, true);
     }
-    /** Find the next or previous date matching the official work/rest schedule. */
+    /** Search a known annual schedule. Holidays match explicit days off, never normal weekends.
+     * Returns -1 when the search leaves known coverage or no matching date exists.
+     */
     public static int distance(Calendar time, boolean previous, boolean workday) {
         LocalDate day = localDate(time);
+        Snapshot current = data;
+        Map<LocalDate, DayInfo> snapshot = current.days;
+        java.util.Set<Integer> years = current.years;
         for (int n = previous ? 1 : 0; n <= 370; n++) {
-            if (isWorkday(day.plusDays(previous ? -n : n)) == workday) return n;
+            LocalDate candidate = day.plusDays(previous ? -n : n);
+            // An unknown annual schedule must never silently become Monday to Friday.
+            if (!years.contains(candidate.getYear())) return -1;
+            DayInfo info = snapshot.get(candidate);
+            if (workday ? isWorkday(candidate, snapshot) : info != null && info.dayOff) return n;
         }
-        throw new IllegalStateException("No matching work/rest day within a year");
+        return -1;
     }
 }

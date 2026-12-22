@@ -68,11 +68,13 @@ class TimerNotificationBuilder {
         final CharSequence stateText;
 
         // A running timer counts down to zero; a paused one reports the time it stopped at.
-        final TimeDifference remaining = running
-                ? TimeDifference.forTimer(Instant.ofEpochMilli(base),
-                        TimeDifference.FORMAT_CHRONOMETER)
-                : TimeDifference.forPausedTimer(Duration.ofMillis(Math.max(0, remainingTime)),
-                        TimeDifference.FORMAT_CHRONOMETER);
+        final TimeDifference remaining;
+        if (android.os.Build.VERSION.SDK_INT >= 37) {
+            remaining = running
+                    ? TimeDifference.forTimer(Instant.ofEpochMilli(base), TimeDifference.FORMAT_CHRONOMETER)
+                    : TimeDifference.forPausedTimer(Duration.ofMillis(Math.max(0, remainingTime)),
+                            TimeDifference.FORMAT_CHRONOMETER);
+        } else remaining = null;
 
         if (count == 1) {
             if (running) {
@@ -146,8 +148,10 @@ class TimerNotificationBuilder {
 
         final PendingIntent pendingShowApp = Utils.pendingActivityIntent(context, showApp);
 
-        final MetricStyle notificationStyle = new MetricStyle()
-                .addMetric(new Metric(remaining, stateText));
+        final MetricStyle notificationStyle;
+        if (android.os.Build.VERSION.SDK_INT >= 37) {
+            notificationStyle = new MetricStyle().addMetric(new Metric(remaining, stateText));
+        } else notificationStyle = null;
 
         final Builder notification = new NotificationCompat.Builder(
                 context, TIMER_MODEL_NOTIFICATION_CHANNEL_ID)
@@ -171,6 +175,13 @@ class TimerNotificationBuilder {
             notification.addAction(action);
         }
 
+        // MetricStyle is rendered only on API 37+. Keep a normal template on older devices.
+        if (android.os.Build.VERSION.SDK_INT < 37) {
+            notification.setStyle(null).setContentText(stateText + " · "
+                    + android.text.format.DateUtils.formatElapsedTime(Math.max(0, (remainingTime + 999) / 1000)));
+            if (running) notification.setWhen(base).setShowWhen(true)
+                    .setUsesChronometer(true).setChronometerCountDown(true);
+        }
         NotificationUtils.createChannel(context, TIMER_MODEL_NOTIFICATION_CHANNEL_ID);
         return notification.build();
     }
@@ -212,9 +223,11 @@ class TimerNotificationBuilder {
         }
 
         // An expired timer keeps counting past zero, so the time reads as negative.
-        final TimeDifference overtime = TimeDifference.forTimer(
-                Instant.ofEpochMilli(getChronometerBase(timer)),
-                TimeDifference.FORMAT_CHRONOMETER);
+        final TimeDifference overtime;
+        if (android.os.Build.VERSION.SDK_INT >= 37) {
+            overtime = TimeDifference.forTimer(Instant.ofEpochMilli(getChronometerBase(timer)),
+                    TimeDifference.FORMAT_CHRONOMETER);
+        } else overtime = null;
 
         // Content intent shows the timer full screen when clicked.
         final Intent content = new Intent(context, ExpiredTimersActivity.class);
@@ -225,8 +238,10 @@ class TimerNotificationBuilder {
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
         final PendingIntent pendingFullScreen = Utils.pendingActivityIntent(context, fullScreen);
 
-        final MetricStyle notificationStyle = new MetricStyle()
-                .addMetric(new Metric(overtime, stateText));
+        final MetricStyle notificationStyle;
+        if (android.os.Build.VERSION.SDK_INT >= 37) {
+            notificationStyle = new MetricStyle().addMetric(new Metric(overtime, stateText));
+        } else notificationStyle = null;
 
         final Builder notification = new NotificationCompat.Builder(
                 context, FIRING_NOTIFICATION_CHANNEL_ID)
@@ -248,6 +263,11 @@ class TimerNotificationBuilder {
             notification.addAction(action);
         }
 
+        if (android.os.Build.VERSION.SDK_INT < 37) {
+            notification.setStyle(null).setContentText(stateText + " · −"
+                    + android.text.format.DateUtils.formatElapsedTime(Math.max(0, -timer.getRemainingTime() / 1000)))
+                    .setWhen(getChronometerBase(timer)).setShowWhen(true).setUsesChronometer(true);
+        }
         NotificationUtils.createChannel(context, FIRING_NOTIFICATION_CHANNEL_ID);
         return notification.build();
     }

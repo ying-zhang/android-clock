@@ -411,13 +411,7 @@ public final class StopwatchFragment extends DeskClockFragment {
      */
     private void toggleStopwatchState() {
         if (getStopwatch().isRunning()) {
-            final long totalTime = getStopwatch().getTotalTime();
-            final java.util.List<Lap> laps = DataModel.getDataModel().getLaps();
-            final long lastLapTime = laps.isEmpty() ? 0
-                    : laps.get(0).getAccumulatedTime();
-            if (totalTime > lastLapTime && canRecordMoreLaps()) {
-                doAddLap();
-            }
+            // The data layer records the paused lap once for all callers.
             doPause();
         } else {
             doStart();

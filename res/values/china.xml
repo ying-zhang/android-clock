@@ -1,6 +1,6 @@
 <resources>
     <string name="timer_round_to_minute">Round timer end time</string>
-    <string name="timer_round_to_minute_summary">Round to the nearest minute when seconds are zero</string>
+    <string name="timer_round_to_minute_summary">Off by default. When seconds are zero, adjusts the duration by up to 30 seconds to end on the nearest minute.</string>
     <string name="city_remove">Remove %1$s clock</string>
     <string name="china_workdays">Legal workdays (including make-up days)</string>
     <string name="china_workdays_detail">Legal workdays (including make-up days)</string>
@@ -34,4 +34,5 @@
     <string name="zone_dst">DST</string>
     <string name="city_location">%1$s · %2$s</string>
     <string name="zone_with_dst">%1$s · %2$s</string>
+    <string name="holiday_schedule_pending">Waiting for holiday schedule; no alarm scheduled</string>
 </resources>

@@ -107,9 +107,13 @@ public class ClockProvider extends ContentProvider {
                     " FROM " + INSTANCES_TABLE_NAME +
                     " WHERE " + InstancesColumns.ALARM_ID +
                     " = " + ALARMS_TABLE_NAME + "." + AlarmsColumns._ID +
-                    " ORDER BY " + InstancesColumns.ALARM_STATE + ", " +
-                    InstancesColumns.YEAR + ", " + InstancesColumns.MONTH + ", " +
-                    InstancesColumns.DAY + " LIMIT 1)";
+                    " ORDER BY CASE WHEN " + InstancesColumns.ALARM_STATE + " IN ("
+                    + InstancesColumns.FIRED_STATE + "," + InstancesColumns.SNOOZE_STATE
+                    + ") THEN 0 WHEN " + InstancesColumns.ALARM_STATE + " <= "
+                    + InstancesColumns.HIGH_NOTIFICATION_STATE + " THEN 1 ELSE 2 END, "
+                    + InstancesColumns.YEAR + ", " + InstancesColumns.MONTH + ", "
+                    + InstancesColumns.DAY + ", " + InstancesColumns.HOUR + ", "
+                    + InstancesColumns.MINUTES + ", " + InstancesColumns._ID + " LIMIT 1)";
 
     private static final UriMatcher sURIMatcher = new UriMatcher(UriMatcher.NO_MATCH);
     static {

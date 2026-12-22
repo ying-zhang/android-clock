@@ -54,6 +54,7 @@ public enum Continent {
         if (zone.startsWith("Europe/") || zone.startsWith("Arctic/")
                 || zone.equals("Atlantic/Reykjavik")) return EUROPE;
         if (zone.startsWith("Antarctica/")) return ANTARCTICA;
+        if (zone.equals("Pacific/Honolulu") || zone.equals("US/Hawaii")) return NORTH;
         if (zone.startsWith("Pacific/") || zone.startsWith("Australia/")
                 || zone.equals("Chile/EasterIsland")) return OCEANIA;
         if (zone.startsWith("America/")) {

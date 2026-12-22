@@ -142,6 +142,10 @@ public class HandleApiCalls extends Activity {
         Utils.enforceNotMainLooper();
 
         final Context context = activity.getApplicationContext();
+        synchronized (AlarmStateManager.class) {
+        instance = AlarmInstance.getInstance(context.getContentResolver(), instance.mId);
+        if (instance == null || instance.mAlarmState == AlarmInstance.PREDISMISSED_STATE
+                || instance.mAlarmState == AlarmInstance.DISMISSED_STATE) return;
         final Date alarmTime = instance.getAlarmTime().getTime();
         final String time = DateFormat.getTimeFormat(context).format(alarmTime);
 
@@ -164,6 +168,7 @@ public class HandleApiCalls extends Activity {
         Controller.getController().notifyVoiceSuccess(activity, reason);
         LOGGER.i("Alarm dismissed: " + instance);
         Events.sendAlarmEvent(R.string.action_dismiss, R.string.label_intent);
+        }
     }
 
     private static class DismissAlarmAsync {
@@ -276,7 +281,7 @@ public class HandleApiCalls extends Activity {
         final String time = DateFormat.getTimeFormat(context).format(
                 alarmInstance.getAlarmTime().getTime());
         final String reason = context.getString(R.string.alarm_is_snoozed, time);
-        AlarmStateManager.setSnoozeState(context, alarmInstance, true);
+        AlarmStateManager.handleFiringAlarmAction(context, alarmInstance.mId, true, true);
 
         Controller.getController().notifyVoiceSuccess(activity, reason);
         LOGGER.i("Alarm snoozed: " + alarmInstance);
@@ -336,6 +341,7 @@ public class HandleApiCalls extends Activity {
         final List<String> argsList = new ArrayList<>();
         setSelectionFromIntent(intent, hour, minutes, selection, argsList);
 
+        synchronized (AlarmStateManager.class) {
         // Try to locate an existing alarm using the intent data.
         final String[] args = argsList.toArray(new String[0]);
         final List<Alarm> alarms = Alarm.getAlarms(cr, selection.toString(), args);
@@ -368,11 +374,17 @@ public class HandleApiCalls extends Activity {
         // Schedule the next instance.
         final Calendar now = DataModel.getDataModel().getCalendar();
         final AlarmInstance alarmInstance = alarm.createInstanceAfter(now);
+        if (alarmInstance == null) {
+            Controller.getController().notifyVoiceFailure(this,
+                    getString(R.string.holiday_schedule_pending));
+            return;
+        }
         setupInstance(alarmInstance, skipUi);
 
         final String time = DateFormat.getTimeFormat(this)
                 .format(alarmInstance.getAlarmTime().getTime());
         Controller.getController().notifyVoiceSuccess(this, getString(R.string.alarm_is_set, time));
+        }
     }
 
     private void handleDismissTimer(Intent intent) {
@@ -499,8 +511,10 @@ public class HandleApiCalls extends Activity {
     }
 
     private void setupInstance(AlarmInstance instance, boolean skipUi) {
-        instance = AlarmInstance.addInstance(this.getContentResolver(), instance);
-        AlarmStateManager.registerInstance(this, instance, true);
+        synchronized (AlarmStateManager.class) {
+            instance = AlarmInstance.addInstance(this.getContentResolver(), instance);
+            AlarmStateManager.registerInstance(this, instance, true);
+        }
         AlarmUtils.popAlarmSetToast(this, instance.getAlarmTime().getTimeInMillis());
         if (!skipUi) {
             // Change to the alarms tab.

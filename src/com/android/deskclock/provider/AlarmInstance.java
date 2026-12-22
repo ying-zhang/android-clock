@@ -102,7 +102,7 @@ public final class AlarmInstance implements ClockContract.InstancesColumns {
         values.put(DAY, instance.mDay);
         values.put(HOUR, instance.mHour);
         values.put(MINUTES, instance.mMinute);
-        values.put(LABEL, instance.mLabel);
+        values.put(LABEL, instance.mLabel == null ? "" : instance.mLabel);
         values.put(VIBRATE, instance.mVibrate ? 1 : 0);
         if (instance.mRingtone == null) {
             // We want to put null in the database, so we'll be able
@@ -174,9 +174,11 @@ public final class AlarmInstance implements ClockContract.InstancesColumns {
         if (alarmInstances.isEmpty()) {
             return null;
         }
-        AlarmInstance nextAlarmInstance = alarmInstances.get(0);
+        AlarmInstance nextAlarmInstance = null;
         for (AlarmInstance instance : alarmInstances) {
-            if (instance.getAlarmTime().before(nextAlarmInstance.getAlarmTime())) {
+            if (instance.mAlarmState == PREDISMISSED_STATE || instance.mAlarmState == DISMISSED_STATE
+                    || instance.mAlarmState == MISSED_STATE) continue;
+            if (nextAlarmInstance == null || instance.getAlarmTime().before(nextAlarmInstance.getAlarmTime())) {
                 nextAlarmInstance = instance;
             }
         }
@@ -342,7 +344,7 @@ public final class AlarmInstance implements ClockContract.InstancesColumns {
     }
 
     public String getLabelOrDefault(Context context) {
-        return mLabel.isEmpty() ? context.getString(R.string.default_label) : mLabel;
+        return android.text.TextUtils.isEmpty(mLabel) ? context.getString(R.string.default_label) : mLabel;
     }
 
     public void setAlarmTime(Calendar calendar) {

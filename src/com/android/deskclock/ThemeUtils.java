@@ -17,6 +17,7 @@
 package com.android.deskclock;
 
 import android.content.Context;
+import android.app.Activity;
 import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
 import android.graphics.Color;
@@ -24,8 +25,29 @@ import android.graphics.drawable.Drawable;
 
 import androidx.annotation.AttrRes;
 import androidx.annotation.ColorInt;
+import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.graphics.ColorUtils;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 public final class ThemeUtils {
+
+    public static final String KEY_THEME_MODE = "theme_mode";
+
+    public static void applyThemeMode(String mode) {
+        AppCompatDelegate.setDefaultNightMode("light".equals(mode)
+                ? AppCompatDelegate.MODE_NIGHT_NO : "dark".equals(mode)
+                ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
+    }
+
+    public static void updateSystemBars(Activity activity) {
+        boolean light = ColorUtils.calculateLuminance(
+                resolveColor(activity, R.attr.colorSurface)) > 0.5;
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(
+                activity.getWindow(), activity.getWindow().getDecorView());
+        controller.setAppearanceLightStatusBars(light);
+        controller.setAppearanceLightNavigationBars(light);
+    }
 
     /** Temporary array used internally to resolve attributes. */
     private static final int[] TEMP_ATTR = new int[1];

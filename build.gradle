@@ -33,9 +33,12 @@ android {
         }
 
         test {
-            java.srcDirs = ['tests']
+            // Legacy UI tests in tests/src require instrumentation and predate the timer redesign.
+            java.srcDirs = ['tests/unit/java']
         }
     }
+
+    testOptions { unitTests.includeAndroidResources = true }
 
     buildFeatures {
         buildConfig true
@@ -63,6 +66,7 @@ dependencies {
     implementation 'androidx.test:core:1.5.0'
     implementation 'androidx.test:rules:1.5.0'
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.13'
 }
 
 tasks.withType(JavaCompile) {
@@ -70,4 +74,5 @@ tasks.withType(JavaCompile) {
 //    options.deprecation = true
 }
 
-apply from: rootProject.file("release-signing.gradle")
+def sharedSigning = rootProject.file('../../tools/release-signing.gradle')
+apply from: sharedSigning.isFile() ? sharedSigning : rootProject.file('tools/release-signing.gradle')

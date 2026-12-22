@@ -184,7 +184,7 @@ public final class CitySelectionActivity extends BaseActivity {
         private final SearchMenuItemController search;
         private final Calendar clock = Calendar.getInstance();
         private final Set<City> selected = new ArraySet<>();
-        private final Set<Continent> expanded = EnumSet.allOf(Continent.class);
+        private final Set<Continent> expanded = EnumSet.noneOf(Continent.class);
         private final Map<Continent, Integer> hidden = new EnumMap<>(Continent.class);
         private final List<Object> rows = new ArrayList<>();
         private String pattern;
@@ -236,10 +236,14 @@ public final class CitySelectionActivity extends BaseActivity {
                         int rank = group.featured.indexOf(city.getId());
                         return rank < 0 ? Integer.MAX_VALUE : rank;
                     }));
-                    hidden.put(group, Math.max(0, cities.size() - 5));
+                    List<City> visible = new ArrayList<>();
+                    for (int i = 0; i < cities.size(); i++) {
+                        City city = cities.get(i);
+                        if (i < 5 || selected.contains(city)) visible.add(city);
+                    }
+                    hidden.put(group, cities.size() - visible.size());
                     rows.add(group);
-                    int count = expanded.contains(group) ? cities.size() : 0;
-                    rows.addAll(cities.subList(0, count));
+                    rows.addAll(expanded.contains(group) ? cities : visible);
                 }
             }
             notifyDataSetChanged();
@@ -250,7 +254,7 @@ public final class CitySelectionActivity extends BaseActivity {
             if (row instanceof Continent) {
                 Continent group = (Continent) row;
                 if (!expanded.remove(group)) expanded.add(group);
-                // Anchor the tapped heading, even if a selected city moves into the top section.
+                // Keep the tapped heading in place when changing the visible rows.
                 int top = Math.max(0, view.getTop() - list.getPaddingTop());
                 filter(search.getQueryText());
                 int header = rows.indexOf(group);

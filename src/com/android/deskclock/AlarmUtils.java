@@ -46,7 +46,7 @@ public class AlarmUtils {
     public static String getAlarmText(Context context, AlarmInstance instance,
             boolean includeLabel) {
         String alarmTimeStr = getFormattedTime(context, instance.getAlarmTime());
-        return (instance.mLabel.isEmpty() || !includeLabel)
+        return (android.text.TextUtils.isEmpty(instance.mLabel) || !includeLabel)
                 ? alarmTimeStr
                 : alarmTimeStr + " - " + instance.mLabel;
     }

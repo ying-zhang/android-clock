@@ -127,6 +127,8 @@ public final class AlarmStateManager extends BroadcastReceiver {
 
     // Buffer time in seconds to fire alarm instead of marking it missed.
     public static final int ALARM_FIRE_BUFFER = 15;
+    /** If an un-fired instance is due within this window, delivery may still be in flight. */
+    private static final long HOLIDAY_DELIVERY_GRACE_MS = 2 * 60 * 1000L;
 
     // Schedules alarm state transitions; can be mocked for testing purposes.
     private static final StateChangeScheduler sStateChangeScheduler =
@@ -151,7 +153,7 @@ public final class AlarmStateManager extends BroadcastReceiver {
      * Update the next alarm stored in framework. This value is also displayed in digital widgets
      * and the clock tab in this app.
      */
-    private static void updateNextAlarm(Context context) {
+    static synchronized void updateNextAlarm(Context context) {
         final AlarmInstance nextAlarm = getNextFiringAlarm(context);
 
         if (nextAlarm != null) {
@@ -167,7 +169,7 @@ public final class AlarmStateManager extends BroadcastReceiver {
      * @param context application context
      * @return an alarm instance that will fire earliest relative to current time.
      */
-    public static AlarmInstance getNextFiringAlarm(Context context) {
+    public static synchronized AlarmInstance getNextFiringAlarm(Context context) {
         final ContentResolver cr = context.getContentResolver();
         final String activeAlarmQuery = AlarmInstance.ALARM_STATE + "<" + AlarmInstance.FIRED_STATE;
         final List<AlarmInstance> alarmInstances = AlarmInstance.getInstances(cr, activeAlarmQuery);
@@ -242,11 +244,26 @@ public final class AlarmStateManager extends BroadcastReceiver {
             // time jump has occurred. Otherwise, if the current instance is the next instance
             // and has already been fired, schedule the subsequent instance.
             AlarmInstance nextRepeatedInstance = alarm.createInstanceAfter(getCurrentTime());
-            if (instance.mAlarmState > AlarmInstance.FIRED_STATE
+            if (nextRepeatedInstance != null && instance.mAlarmState > AlarmInstance.FIRED_STATE
                     && nextRepeatedInstance.getAlarmTime().equals(instance.getAlarmTime())) {
                 nextRepeatedInstance = alarm.createInstanceAfter(instance.getAlarmTime());
             }
 
+            if (nextRepeatedInstance != null) {
+                Calendar before = (Calendar) nextRepeatedInstance.getAlarmTime().clone();
+                before.add(Calendar.MILLISECOND, -1);
+                Calendar next = nextUnskippedAlarmTime(alarm, before,
+                        AlarmInstance.getInstancesByAlarmId(cr, alarm.id));
+                if (next == null) nextRepeatedInstance = null;
+                else {
+                    next.add(Calendar.MILLISECOND, -1);
+                    nextRepeatedInstance = alarm.createInstanceAfter(next);
+                }
+            }
+            if (nextRepeatedInstance == null) {
+                updateNextAlarm(context);
+                return;
+            }
             LogUtils.i("Creating new instance for repeating alarm " + alarm.id + " at " +
                     AlarmUtils.getFormattedTime(context, nextRepeatedInstance.getAlarmTime()));
             AlarmInstance.addInstance(cr, nextRepeatedInstance);
@@ -313,7 +330,7 @@ public final class AlarmStateManager extends BroadcastReceiver {
      * @param context  application context
      * @param instance to set state to
      */
-    public static void setSilentState(Context context, AlarmInstance instance) {
+    public static synchronized void setSilentState(Context context, AlarmInstance instance) {
         LogUtils.i("Setting silent state to instance " + instance.mId);
 
         // Update alarm in db
@@ -335,7 +352,7 @@ public final class AlarmStateManager extends BroadcastReceiver {
      * @param context  application context
      * @param instance to set state to
      */
-    public static void setLowNotificationState(Context context, AlarmInstance instance) {
+    public static synchronized void setLowNotificationState(Context context, AlarmInstance instance) {
         LogUtils.i("Setting low notification state to instance " + instance.mId);
 
         // Update alarm state in db
@@ -357,7 +374,7 @@ public final class AlarmStateManager extends BroadcastReceiver {
      * @param context  application context
      * @param instance to set state to
      */
-    public static void setHideNotificationState(Context context, AlarmInstance instance) {
+    public static synchronized void setHideNotificationState(Context context, AlarmInstance instance) {
         LogUtils.i("Setting hide notification state to instance " + instance.mId);
 
         // Update alarm state in db
@@ -379,7 +396,7 @@ public final class AlarmStateManager extends BroadcastReceiver {
      * @param context  application context
      * @param instance to set state to
      */
-    public static void setHighNotificationState(Context context, AlarmInstance instance) {
+    public static synchronized void setHighNotificationState(Context context, AlarmInstance instance) {
         LogUtils.i("Setting high notification state to instance " + instance.mId);
 
         // Update alarm state in db
@@ -401,7 +418,7 @@ public final class AlarmStateManager extends BroadcastReceiver {
      * @param context  application context
      * @param instance to set state to
      */
-    public static void setFiredState(Context context, AlarmInstance instance) {
+    public static synchronized void setFiredState(Context context, AlarmInstance instance) {
         LogUtils.i("Setting fire state to instance " + instance.mId);
 
         // Update alarm state in db
@@ -435,7 +452,22 @@ public final class AlarmStateManager extends BroadcastReceiver {
      * @param context  application context
      * @param instance to set state to
      */
-    public static void setSnoozeState(final Context context, AlarmInstance instance,
+    /** UI/Service actions can hold a stale object after a concurrent data refresh or dismiss. */
+    public static synchronized void handleFiringAlarmAction(Context context, long instanceId,
+            boolean snooze, boolean showToast) {
+        AlarmInstance current = AlarmInstance.getInstance(context.getContentResolver(), instanceId);
+        if (current == null || current.mAlarmState != AlarmInstance.FIRED_STATE) return;
+        if (snooze) setSnoozeState(context, current, showToast);
+        else deleteInstanceAndUpdateParent(context, current);
+    }
+
+    public static synchronized void markFiringAlarmMissed(Context context, long instanceId) {
+        AlarmInstance current = AlarmInstance.getInstance(context.getContentResolver(), instanceId);
+        if (current != null && current.mAlarmState == AlarmInstance.FIRED_STATE)
+            setMissedState(context, current);
+    }
+
+    public static synchronized void setSnoozeState(final Context context, AlarmInstance instance,
             boolean showToast) {
         // Stop alarm if this instance is firing it
         AlarmService.stopAlarm(context, instance);
@@ -481,7 +513,7 @@ public final class AlarmStateManager extends BroadcastReceiver {
      * @param context  application context
      * @param instance to set state to
      */
-    public static void setMissedState(Context context, AlarmInstance instance) {
+    public static synchronized void setMissedState(Context context, AlarmInstance instance) {
         LogUtils.i("Setting missed state to instance " + instance.mId);
         // Stop alarm if this instance is firing it
         AlarmService.stopAlarm(context, instance);
@@ -513,7 +545,7 @@ public final class AlarmStateManager extends BroadcastReceiver {
      * @param context  application context
      * @param instance to set state to
      */
-    public static void setPreDismissState(Context context, AlarmInstance instance) {
+    public static synchronized void setPreDismissState(Context context, AlarmInstance instance) {
         LogUtils.i("Setting predismissed state to instance " + instance.mId);
 
         // Update alarm in db
@@ -538,7 +570,7 @@ public final class AlarmStateManager extends BroadcastReceiver {
     /**
      * This just sets the alarm instance to DISMISSED_STATE.
      */
-    public static void setDismissState(Context context, AlarmInstance instance) {
+    public static synchronized void setDismissState(Context context, AlarmInstance instance) {
         LogUtils.i("Setting dismissed state to instance " + instance.mId);
         instance.mAlarmState = AlarmInstance.DISMISSED_STATE;
         final ContentResolver contentResolver = context.getContentResolver();
@@ -554,7 +586,7 @@ public final class AlarmStateManager extends BroadcastReceiver {
      * @param context  application context
      * @param instance to set state to
      */
-    public static void deleteInstanceAndUpdateParent(Context context, AlarmInstance instance) {
+    public static synchronized void deleteInstanceAndUpdateParent(Context context, AlarmInstance instance) {
         LogUtils.i("Deleting instance " + instance.mId + " and updating parent alarm.");
 
         // Remove all other timers and notifications associated to it
@@ -579,7 +611,7 @@ public final class AlarmStateManager extends BroadcastReceiver {
      * @param context  application context
      * @param instance to unregister
      */
-    public static void unregisterInstance(Context context, AlarmInstance instance) {
+    public static synchronized void unregisterInstance(Context context, AlarmInstance instance) {
         LogUtils.i("Unregistering instance " + instance.mId);
         // Stop alarm if this instance is firing it
         AlarmService.stopAlarm(context, instance);
@@ -612,7 +644,7 @@ public final class AlarmStateManager extends BroadcastReceiver {
      * @param context  application context
      * @param instance to register
      */
-    public static void registerInstance(Context context, AlarmInstance instance,
+    public static synchronized void registerInstance(Context context, AlarmInstance instance,
             boolean updateNextAlarm) {
         LogUtils.i("Registering instance: " + instance.mId);
         final ContentResolver cr = context.getContentResolver();
@@ -714,7 +746,7 @@ public final class AlarmStateManager extends BroadcastReceiver {
      * @param context application context
      * @param alarmId to find instances to delete.
      */
-    public static void deleteAllInstances(Context context, long alarmId) {
+    public static synchronized void deleteAllInstances(Context context, long alarmId) {
         LogUtils.i("Deleting all instances of alarm: " + alarmId);
         ContentResolver cr = context.getContentResolver();
         List<AlarmInstance> instances = AlarmInstance.getInstancesByAlarmId(cr, alarmId);
@@ -730,7 +762,96 @@ public final class AlarmStateManager extends BroadcastReceiver {
      *
      * @param context application context
      */
-    public static void fixAlarmInstances(Context context) {
+    // Shared with AlarmUpdateHandler transactions and UI/Service state mutations.
+    static final String HOLIDAY_RECHECK_ACTION = "holiday_recheck";
+
+    static void scheduleHolidayRecheck(Context context, long alarmId, long delay) {
+        Context app = context.getApplicationContext();
+        Intent intent = new Intent(app, AlarmStateManager.class).setAction(HOLIDAY_RECHECK_ACTION)
+                .setData(Uri.parse("deskclock://holiday-recheck/" + alarmId));
+        PendingIntent operation = PendingIntent.getBroadcast(app, 0, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        AlarmManager manager = app.getSystemService(AlarmManager.class);
+        long when = android.os.SystemClock.elapsedRealtime() + Math.max(1, delay);
+        try {
+            manager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, when, operation);
+        } catch (SecurityException denied) {
+            // Still arrange a system-owned retry when exact-alarm access is unavailable.
+            manager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, when, operation);
+        }
+    }
+
+    /** Exclude every skipped occurrence, regardless of database iteration order. */
+    public static Calendar nextUnskippedAlarmTime(Alarm alarm, Calendar after, List<AlarmInstance> instances) {
+        Calendar next = alarm.getNextAlarmTime(after);
+        java.util.Set<Long> skipped = new java.util.HashSet<>();
+        for (AlarmInstance instance : instances) {
+            if (instance.mAlarmState == AlarmInstance.PREDISMISSED_STATE) {
+                skipped.add(instance.getAlarmTime().getTimeInMillis());
+            }
+        }
+        while (next != null && skipped.contains(next.getTimeInMillis())) {
+            next = alarm.getNextAlarmTime(next);
+        }
+        return next;
+    }
+
+    public static synchronized void refreshHolidayAlarms(Context context) {
+        ContentResolver cr = context.getContentResolver();
+        Calendar now = getCurrentTime();
+        for (Alarm alarm : Alarm.getAlarms(cr, null)) {
+            if (!alarm.enabled || !(alarm.daysOfWeek.isChinaWorkdays()
+                    || alarm.daysOfWeek.isChinaHolidays())) continue;
+            List<AlarmInstance> instances = AlarmInstance.getInstancesByAlarmId(cr, alarm.id);
+            // A process may be starting to deliver this very occurrence. Only allow a short
+            // grace window after the scheduled time; an old un-fired instance must not block
+            // rescheduling the next occurrence.
+            long nowMs = now.getTimeInMillis();
+            boolean delivering = false;
+            long recheckAt = nowMs;
+            for (AlarmInstance instance : instances) {
+                long alarmMs = instance.getAlarmTime().getTimeInMillis();
+                if (instance.mAlarmState <= AlarmInstance.HIGH_NOTIFICATION_STATE
+                        && alarmMs <= nowMs
+                        && nowMs - alarmMs <= HOLIDAY_DELIVERY_GRACE_MS) {
+                    delivering = true;
+                    recheckAt = Math.max(recheckAt, alarmMs + HOLIDAY_DELIVERY_GRACE_MS + 1000);
+                }
+            }
+            if (delivering) {
+                scheduleHolidayRecheck(context, alarm.id, recheckAt - nowMs);
+                continue;
+            }
+            Calendar next = nextUnskippedAlarmTime(alarm, now, instances);
+            boolean keptNext = false;
+            for (AlarmInstance instance : instances) {
+                if (instance.mAlarmState > AlarmInstance.HIGH_NOTIFICATION_STATE) {
+                    if (next != null && (instance.mAlarmState == AlarmInstance.SNOOZE_STATE
+                            || instance.mAlarmState == AlarmInstance.FIRED_STATE)
+                            && next.equals(instance.getAlarmTime())) keptNext = true;
+                    continue;
+                }
+                if (!keptNext && next != null && next.equals(instance.getAlarmTime())) {
+                    keptNext = true;
+                    continue;
+                }
+                unregisterInstance(context, instance);
+                AlarmInstance.deleteInstance(cr, instance.mId);
+            }
+            if (!keptNext && next != null) {
+                Calendar beforeNext = (Calendar) next.clone();
+                beforeNext.add(Calendar.MILLISECOND, -1);
+                AlarmInstance instance = alarm.createInstanceAfter(beforeNext);
+                if (instance != null) {
+                    instance = AlarmInstance.addInstance(cr, instance);
+                    registerInstance(context, instance, false);
+                }
+            }
+        }
+        updateNextAlarm(context);
+    }
+
+    public static synchronized void fixAlarmInstances(Context context) {
         LogUtils.i("Fixing alarm instances");
         // Register all instances after major time changes or when phone restarts
         final ContentResolver contentResolver = context.getContentResolver();
@@ -753,11 +874,13 @@ public final class AlarmStateManager extends BroadcastReceiver {
             }
             final Calendar priorAlarmTime = alarm.getPreviousAlarmTime(instance.getAlarmTime());
             final Calendar missedTTLTime = instance.getMissedTimeToLive();
-            if (currentTime.before(priorAlarmTime) || currentTime.after(missedTTLTime)) {
+            if ((priorAlarmTime != null && currentTime.before(priorAlarmTime))
+                    || currentTime.after(missedTTLTime)) {
                 final Calendar oldAlarmTime = instance.getAlarmTime();
                 final Calendar newAlarmTime = alarm.getNextAlarmTime(currentTime);
                 final CharSequence oldTime = DateFormat.format("MM/dd/yyyy hh:mm a", oldAlarmTime);
-                final CharSequence newTime = DateFormat.format("MM/dd/yyyy hh:mm a", newAlarmTime);
+                final CharSequence newTime = newAlarmTime == null ? "waiting for holiday data"
+                        : DateFormat.format("MM/dd/yyyy hh:mm a", newAlarmTime);
                 LogUtils.i("A time change has caused an existing alarm scheduled to fire at %s to" +
                         " be replaced by a new alarm scheduled to fire at %s", oldTime, newTime);
 
@@ -833,10 +956,12 @@ public final class AlarmStateManager extends BroadcastReceiver {
         });
     }
 
-    public static void handleIntent(Context context, Intent intent) {
+    public static synchronized void handleIntent(Context context, Intent intent) {
         final String action = intent.getAction();
         LogUtils.v("AlarmStateManager received intent " + intent);
-        if (CHANGE_STATE_ACTION.equals(action)) {
+        if (HOLIDAY_RECHECK_ACTION.equals(action)) {
+            refreshHolidayAlarms(context);
+        } else if (CHANGE_STATE_ACTION.equals(action)) {
             Uri uri = intent.getData();
             AlarmInstance instance = AlarmInstance.getInstance(context.getContentResolver(),
                     AlarmInstance.getId(uri));

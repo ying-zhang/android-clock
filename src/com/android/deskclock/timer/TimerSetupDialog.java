@@ -45,7 +45,8 @@ public final class TimerSetupDialog extends DialogFragment {
         start.setOnClickListener(v -> {
             if (!mSetup.hasValidInput()) return;
             v.setEnabled(false);
-            long length = mSetup.getTimeInMillis();
+            final long requestedLength = mSetup.getTimeInMillis();
+            long length = requestedLength;
             if (mSetup.getSeconds() == 0 && timerRoundingEnabled()) {
                 long endTime = System.currentTimeMillis() + length;
                 long roundedEndTime = Math.round(endTime / 60000.0) * 60000L;
@@ -55,7 +56,7 @@ public final class TimerSetupDialog extends DialogFragment {
             Timer timer = model.addTimer(length, "", false);
             Events.sendTimerEvent(R.string.action_create, R.string.label_deskclock);
             model.startTimer(timer);
-            mSetup.rememberDuration(length);
+            mSetup.rememberDuration(requestedLength);
             Events.sendTimerEvent(R.string.action_start, R.string.label_deskclock);
             dismiss();
         });
@@ -67,7 +68,9 @@ public final class TimerSetupDialog extends DialogFragment {
         SharedPreferences prefs = storageContext.getSharedPreferences(
                 PreferenceManager.getDefaultSharedPreferencesName(storageContext),
                 Context.MODE_PRIVATE);
-        return prefs.getBoolean("timer_round_to_minute", true);
+        // The old key may contain true persisted by the former default-on preference.
+        // Require a fresh opt-in rather than carrying that implicit choice across upgrades.
+        return prefs.getBoolean("timer_round_to_minute_opt_in", false);
     }
 
     @Override

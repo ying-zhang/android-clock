@@ -90,16 +90,19 @@ public class AnalogClock extends FrameLayout {
         final ImageView dial = new AppCompatImageView(context);
         dial.setImageResource(R.drawable.clock_analog_dial);
         dial.getDrawable().mutate();
+        dial.setColorFilter(ThemeUtils.resolveColor(context, R.attr.colorOnSurface));
         addView(dial);
 
         mHourHand = new AppCompatImageView(context);
         mHourHand.setImageResource(R.drawable.clock_analog_hour);
         mHourHand.getDrawable().mutate();
+        mHourHand.setColorFilter(ThemeUtils.resolveColor(context, R.attr.colorOnSurface));
         addView(mHourHand);
 
         mMinuteHand = new AppCompatImageView(context);
         mMinuteHand.setImageResource(R.drawable.clock_analog_minute);
         mMinuteHand.getDrawable().mutate();
+        mMinuteHand.setColorFilter(ThemeUtils.resolveColor(context, R.attr.colorOnSurface));
         addView(mMinuteHand);
 
         mSecondHand = new AppCompatImageView(context);

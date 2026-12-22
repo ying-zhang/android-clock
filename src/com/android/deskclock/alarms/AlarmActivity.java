@@ -495,7 +495,7 @@ public class AlarmActivity extends BaseActivity
         getAlertAnimator(mSnoozeButton, R.string.alarm_alert_snoozed_text, infoText,
                 accessibilityText, Color.DKGRAY, mCurrentHourColor).start();
 
-        AlarmStateManager.setSnoozeState(this, mAlarmInstance, false /* showToast */);
+        AlarmStateManager.handleFiringAlarmAction(this, mAlarmInstance.mId, true, false);
 
         Events.sendAlarmEvent(R.string.action_snooze, R.string.label_deskclock);
 
@@ -516,7 +516,7 @@ public class AlarmActivity extends BaseActivity
                 getString(R.string.alarm_alert_off_text) /* accessibilityText */,
                 Color.DKGRAY, mCurrentHourColor).start();
 
-        AlarmStateManager.deleteInstanceAndUpdateParent(this, mAlarmInstance);
+        AlarmStateManager.handleFiringAlarmAction(this, mAlarmInstance.mId, false, false);
 
         Events.sendAlarmEvent(R.string.action_dismiss, R.string.label_deskclock);
 

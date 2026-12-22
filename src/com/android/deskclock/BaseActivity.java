@@ -43,6 +43,7 @@ public abstract class BaseActivity extends AppCompatActivity {
 
         final @ColorInt int color = ThemeUtils.resolveColor(this, android.R.attr.windowBackground);
         adjustAppColor(color);
+        ThemeUtils.updateSystemBars(this);
     }
 
     @Override

@@ -38,6 +38,7 @@ import androidx.preference.TwoStatePreference;
 import com.android.deskclock.R;
 import com.android.deskclock.ScreensaverActivity;
 import com.android.deskclock.Utils;
+import com.android.deskclock.ThemeUtils;
 import com.android.deskclock.data.DataModel;
 import com.android.deskclock.data.TimeZones;
 import com.android.deskclock.data.Weekdays;
@@ -131,6 +132,12 @@ public final class SettingsActivity extends ToolbarBaseActivity {
         @Override
         public boolean onPreferenceChange(Preference pref, Object newValue) {
             switch (pref.getKey()) {
+                case ThemeUtils.KEY_THEME_MODE:
+                    // Persist before recreation so the new Activity restores the selected entry.
+                    ((ListPreference) pref).setValue((String) newValue);
+                    getActivity().setResult(RESULT_OK);
+                    ThemeUtils.applyThemeMode((String) newValue);
+                    return true;
                 case KEY_ALARM_CRESCENDO:
                 case KEY_HOME_TZ:
                 case KEY_ALARM_SNOOZE:
@@ -246,6 +253,7 @@ public final class SettingsActivity extends ToolbarBaseActivity {
         }
 
         private void refresh() {
+            refreshListPreference(findPreference(ThemeUtils.KEY_THEME_MODE));
             final ListPreference autoSilencePref = findPreference(KEY_AUTO_SILENCE);
             String delay = autoSilencePref.getValue();
             updateAutoSnoozeSummary(autoSilencePref, delay);

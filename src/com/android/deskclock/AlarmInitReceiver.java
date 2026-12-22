@@ -111,6 +111,7 @@ public class AlarmInitReceiver extends BroadcastReceiver {
 
         // Update alarm status once receive the status update broadcast
         if (ACTION_UPDATE_ALARM_STATUS.equals(action)) {
+            synchronized (AlarmStateManager.class) {
             long alarmTime = intent.getLongExtra(TIME, 0L);
             int alarmStatus = intent.getIntExtra(STATUS, 0);
 
@@ -142,6 +143,7 @@ public class AlarmInitReceiver extends BroadcastReceiver {
                     }
                 }
             }
+            }
         }
 
         AsyncHandler.post(() -> {
@@ -150,6 +152,7 @@ public class AlarmInitReceiver extends BroadcastReceiver {
                 if (!DeskClockBackupAgent.processRestoredData(context)) {
                     // Update all the alarm instances on time change event
                     AlarmStateManager.fixAlarmInstances(context);
+                    AlarmStateManager.refreshHolidayAlarms(context);
                 }
             } finally {
                 result.finish();

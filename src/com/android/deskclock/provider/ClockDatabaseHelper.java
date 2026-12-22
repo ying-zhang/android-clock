@@ -200,7 +200,7 @@ class ClockDatabaseHelper extends SQLiteOpenHelper {
                     db.insert(ALARMS_TABLE_NAME, null, Alarm.createContentValues(alarm));
                     if (alarm.enabled) {
                         AlarmInstance newInstance = alarm.createInstanceAfter(currentTime);
-                        db.insert(INSTANCES_TABLE_NAME, null,
+                        if (newInstance != null) db.insert(INSTANCES_TABLE_NAME, null,
                                 AlarmInstance.createContentValues(newInstance));
                     }
                 }
@@ -258,7 +258,7 @@ class ClockDatabaseHelper extends SQLiteOpenHelper {
                             Alarm.createContentValues(alarm));
                     if (alarm.enabled) {
                         AlarmInstance newInstance = alarm.createInstanceAfter(currentTime);
-                        db.insert(TEMP_INSTANCES_TABLE_NAME, null,
+                        if (newInstance != null) db.insert(TEMP_INSTANCES_TABLE_NAME, null,
                                 AlarmInstance.createContentValues(newInstance));
                     }
                 }
